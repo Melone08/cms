@@ -1,3 +1,4 @@
+import { ArrowRight, ArrowRightLeft, Globe, Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useData } from "../data/context";
 import { moveRefusal, slugClashes } from "../data/errors";
@@ -9,6 +10,8 @@ import { Button } from "../ui/Button";
 import { Combobox, type ComboboxOption } from "../ui/Combobox";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
+import { Icon } from "../ui/Icon";
+import { Notice } from "../ui/Notice";
 import { Select } from "../ui/Select";
 import { useToasts } from "../ui/Toast";
 import { afterReadFailure, readFailure, runAction } from "./actions";
@@ -257,6 +260,13 @@ export function MoveDialog({
     onMoved(leaf.leaf, parent.leaf);
   };
 
+  // The tree is the group's, so a leaf moves on every site at once.
+  const group = (schema === null ? null : siteOf(schema, site))?.group ?? null;
+  // The changes of each site, in the order of the answer.
+  const bySite = new Map<string, UrlChange[]>();
+  for (const change of changes ?? []) {
+    bySite.set(change.site, [...(bySite.get(change.site) ?? []), change]);
+  }
   const hasImpact = changes !== null && changes.length > 0;
   const title = leaf.title === "" ? t("common.untitled") : leaf.title;
   const siteName = (handle: string): string =>
@@ -317,7 +327,13 @@ export function MoveDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={t("move.title", { title })}
+      title={
+        step === "choose"
+          ? t("move.title", { title })
+          : t("move.confirm", { title, parent: parentTitle })
+      }
+      closeButton
+      initialFocus={() => (step === "choose" ? parentRef.current : impactRef.current)}
     >
       {step === "choose" ? (
         <div className="flex flex-col gap-4">
@@ -357,7 +373,12 @@ export function MoveDialog({
               setPosition(value);
             }}
           />
-          {failure}
+          {failure ??
+            (group === null || group.sites.length < 2 ? null : (
+              <Notice tone="info" icon={Info}>
+                {t("move.allSites", { title, group: group.name })}
+              </Notice>
+            ))}
           <DialogActions>
             <Button onClick={onClose}>{t("common.cancel")}</Button>
             <Button
@@ -377,31 +398,62 @@ export function MoveDialog({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div ref={impactRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+          <div
+            ref={impactRef}
+            tabIndex={-1}
+            aria-busy={current === null ? true : undefined}
+            className="flex flex-col gap-4 outline-none"
+          >
             {hasImpact ? (
               <>
-                <p className="text-base text-text">{t("move.impact")}</p>
-                <ul className="flex flex-col gap-1 text-base text-text">
-                  {changes.map((change) => (
-                    <li key={`${change.site}-${change.leaf}-${change.from}`}>
-                      {siteName(change.site)}: {change.from} → {change.to}
-                    </li>
-                  ))}
-                </ul>
-                <p className="text-sm text-muted">{t("move.redirectsNote")}</p>
+                <p className="text-base text-body">{t("move.impact")}</p>
+                {[...bySite].map(([handle, list]) => (
+                  <div
+                    key={handle}
+                    className="flex flex-col gap-2 rounded-md border border-border-default bg-surface-subtle p-4"
+                  >
+                    {/* Each line names its site for assistive technology. */}
+                    <span
+                      aria-hidden="true"
+                      className="flex items-center gap-2 text-sm font-medium text-muted"
+                    >
+                      <Icon icon={Globe} name="globe" />
+                      {siteName(handle)}
+                    </span>
+                    <ul className="flex flex-col gap-2">
+                      {list.map((change) => (
+                        <li key={`${change.leaf}-${change.from}`} className="text-base">
+                          <span className="sr-only">{`${siteName(handle)}: `}</span>
+                          <span className="break-all text-muted line-through">{change.from}</span>
+                          <span className="sr-only">{" → "}</span>
+                          <span className="mx-3 inline-flex align-middle text-muted">
+                            <Icon icon={ArrowRight} name="arrow-right" />
+                          </span>
+                          <span className="font-medium break-all text-text">{change.to}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+                <p className="flex items-center gap-2 text-sm text-body [&>svg]:shrink-0 [&>svg]:text-muted">
+                  <Icon icon={ArrowRightLeft} name="arrow-right-left" />
+                  {t("move.redirectsNote")}
+                </p>
               </>
-            ) : (
-              <p className="text-base text-text">
-                {t("move.confirm", {
-                  title,
-                  parent:
-                    parent === null || parent.title === "" ? t("common.untitled") : parent.title,
-                })}
-              </p>
+            ) : changes === null ? null : (
+              <p className="text-base text-body">{t("move.noChange")}</p>
             )}
           </div>
           {failure}
           <DialogActions>
+            <Button
+              onClick={() => {
+                if (start === undefined || start === null) setStep("choose");
+                else onClose();
+              }}
+            >
+              {t("move.back")}
+            </Button>
             <Button
               variant="primary"
               busy={busy}
@@ -411,14 +463,6 @@ export function MoveDialog({
               }}
             >
               {t("move.submit")}
-            </Button>
-            <Button
-              onClick={() => {
-                if (start === undefined || start === null) setStep("choose");
-                else onClose();
-              }}
-            >
-              {t("move.back")}
             </Button>
           </DialogActions>
         </div>

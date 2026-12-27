@@ -64,7 +64,8 @@ function UsageLinks({ items }: { items: Usages["items"] }) {
         return {
           key: `${item.leaf}-${item.site}`,
           to: `/admin/sites/${item.site}/leaves/${item.leaf}`,
-          label: `${title} · ${siteName(item.site)} · ${labels.join(", ")}`,
+          title,
+          detail: `${siteName(item.site)} · ${labels.join(", ")}`,
         };
       })}
     />

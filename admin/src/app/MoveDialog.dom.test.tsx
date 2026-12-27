@@ -106,7 +106,7 @@ test("a move the preview refuses as slug_taken shows the clashing URL and never 
         }),
       ),
   });
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
 
   const alert = await within(dialog).findByRole("alert");
   expect(alert.textContent).toContain("Another item at this level already uses this URL.");
@@ -128,7 +128,7 @@ test("a failed move preview read shows the load error with Try again, and Move w
           });
     },
   });
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
 
   const alert = await within(dialog).findByRole("alert");
   expect(alert.textContent).toContain("Something went wrong. Try again.");
@@ -136,7 +136,9 @@ test("a failed move preview read shows the load error with Try again, and Move w
 
   await userEvent.setup().click(within(alert).getByRole("button", { name: "Try again" }));
 
-  expect(await within(dialog).findByText("English: /about/team → /team")).toBeTruthy();
+  expect((await within(dialog).findByRole("listitem")).textContent).toBe(
+    "English: /about/team → /team",
+  );
   expect(within(dialog).queryByRole("alert")).toBeNull();
   expect(within(dialog).getByRole("button", { name: "Move" })).toHaveProperty("disabled", false);
   expect(previews(data)).toBe(2);
@@ -153,8 +155,8 @@ test("after a move with redirects the toast action View redirects opens the auto
     leaf_move: () =>
       Promise.resolve({ leaf: TEAM.leaf, parent: HOME.leaf, redirects_created: 1, changes: [] }),
   });
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
-  await within(dialog).findByText("English: /about/team → /team");
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
+  await within(dialog).findByRole("listitem");
   const user = userEvent.setup();
 
   await user.click(within(dialog).getByRole("button", { name: "Move" }));
@@ -179,7 +181,7 @@ test("a move the preview refuses as parent_trashed shows the refusal without Try
         }),
       ),
   });
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
 
   const alert = await within(dialog).findByRole("alert");
   expect(alert.textContent).toBe("Home is in the trash. Choose another parent.");
@@ -198,7 +200,7 @@ test("a move preview refused for permission says so without Try again and reads 
     },
     session,
   );
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
 
   const alert = await within(dialog).findByRole("alert");
   expect(alert.textContent).toContain("You don't have permission to do this.");
@@ -220,7 +222,7 @@ async function refusedWith(reason: string, details: Record<string, unknown>): Pr
     move_preview: () =>
       Promise.reject(new AdminError("conflict", 409, "Refused.", { reason, details })),
   });
-  const dialog = await screen.findByRole("dialog", { name: "Move Team" });
+  const dialog = await screen.findByRole("dialog", { name: "Move Team into Home?" });
   const alert = await within(dialog).findByRole("alert");
   expect(within(alert).queryByRole("button", { name: "Try again" })).toBeNull();
   expect(within(dialog).getByRole("button", { name: "Move" })).toHaveProperty("disabled", true);

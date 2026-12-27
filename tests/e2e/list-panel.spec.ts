@@ -3,6 +3,7 @@ import {
   clearFaults,
   expect,
   expectNoSeriousA11yViolations,
+  ids,
   loginAs,
   setFault,
   test,
@@ -184,7 +185,11 @@ test("AC-LIST-11 bulk publish lists each item's problems and publishes the ready
 
   const dialog = page.getByRole("dialog", { name: "Publish 2 items on English?" });
   const release = dialog.getByRole("listitem").filter({ hasText: "Release notes 0.1" });
-  await expect(release).toContainText("Category: This field is required.");
+  await expect(release).toContainText("1 issue");
+  await expect(
+    release.getByRole("link", { name: "Category: This field is required." }),
+  ).toHaveAttribute("href", `/admin/sites/demo-en/leaves/${ids["leaf.releaseNotes"] ?? ""}`);
+  await expect(dialog.getByText("Only the ready items are published.")).toBeVisible();
   await expect(
     dialog.getByRole("listitem").filter({ hasText: "Generated article 01" }),
   ).toContainText("Ready");

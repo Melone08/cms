@@ -1,3 +1,4 @@
+import { FolderTree } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useData } from "../data/context";
 import { AdminError } from "../data/errors";
@@ -7,6 +8,7 @@ import { t, useLanguage } from "../i18n";
 import { AlertDialog } from "../ui/AlertDialog";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { Notice } from "../ui/Notice";
 import { useToasts } from "../ui/Toast";
 import { afterReadFailure, readFailure, runAction, type ReadFailure } from "./actions";
 import { useAdminRouter } from "./adminRouter";
@@ -134,6 +136,7 @@ export function DeleteLeafDialog({
       }}
       title={blocked ? t("leaf.cantDelete", { title }) : t("leaf.trash.title", { title })}
       initialFocus={cancelRef}
+      closeButton={!blocked}
       {...(loaded === null
         ? {}
         : blocked
@@ -163,15 +166,16 @@ export function DeleteLeafDialog({
                     key: `${row.leaf}-${row.site}-${path.field_path}`,
                     place: `${row.leaf}-${row.site}`,
                     to: `/admin/sites/${row.site}/leaves/${row.leaf}`,
-                    label: `${row.title === "" ? t("common.untitled") : row.title} · ${siteName(row.site)} · ${usageLabel(schema, row.content_type, path.schema_path, language)}`,
+                    title: row.title === "" ? t("common.untitled") : row.title,
+                    detail: `${siteName(row.site)} · ${usageLabel(schema, row.content_type, path.schema_path, language)}`,
                   })),
                 )}
               />
             </div>
           )
         ) : childCount > 0 ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-base text-text">{t("leaf.trash.children", { n: childCount })}</p>
+          <div className="flex flex-col gap-4">
+            <Notice icon={FolderTree}>{t("leaf.trash.children", { n: childCount })}</Notice>
             <Checkbox checked={confirmed} onCheckedChange={setConfirmed}>
               {t("leaf.trash.confirmChildren", { n: childCount })}
             </Checkbox>

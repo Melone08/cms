@@ -1,6 +1,8 @@
 import { Combobox as Base } from "@base-ui/react/combobox";
+import { ChevronsUpDown } from "lucide-react";
 import { useId, useRef, type ReactNode, type Ref } from "react";
 import { FIELD } from "./field";
+import { Icon } from "./Icon";
 
 export interface ComboboxOption {
   value: string;
@@ -64,19 +66,24 @@ export function Combobox({
         <label htmlFor={id} className="text-base font-medium text-text">
           {label}
         </label>
-        <Base.Input
-          ref={inputRef}
-          id={id}
-          placeholder={placeholder}
-          onKeyDown={(event) => {
-            // The popup is a portal: without this, Tab skips it and closes it.
-            const button = emptyRef.current?.querySelector("button");
-            if (event.key !== "Tab" || event.shiftKey || !button) return;
-            event.preventDefault();
-            button.focus();
-          }}
-          className={`${FIELD} h-field`}
-        />
+        <span className="relative flex items-center">
+          <Base.Input
+            ref={inputRef}
+            id={id}
+            placeholder={placeholder}
+            onKeyDown={(event) => {
+              // The popup is a portal: without this, Tab skips it and closes it.
+              const button = emptyRef.current?.querySelector("button");
+              if (event.key !== "Tab" || event.shiftKey || !button) return;
+              event.preventDefault();
+              button.focus();
+            }}
+            className={`${FIELD} h-field w-full pr-9`}
+          />
+          <span className="pointer-events-none absolute right-3 text-muted">
+            <Icon icon={ChevronsUpDown} name="chevrons-up-down" />
+          </span>
+        </span>
       </div>
       <Base.Portal>
         <Base.Positioner sideOffset={4} className="z-50">

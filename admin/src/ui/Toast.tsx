@@ -1,6 +1,6 @@
 import { Toast as Base } from "@base-ui/react/toast";
 import { clsx } from "clsx";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
@@ -18,13 +18,15 @@ export interface Toasts {
    * offers an action.
    */
   success(text: string, action?: ToastAction): void;
+  /** What went through only in part: `role="status"`, gone after 10 seconds or with "Dismiss". */
+  warning(text: string): void;
   /** An error toast: `role="alert"`, stays until "Dismiss". */
   error(text: string): void;
   /** An error toast that stays until it is dismissed, with "Try again" when `retry` is given. */
   persistent(text: string, retry?: () => void): void;
 }
 
-type Kind = "success" | "error";
+type Kind = "success" | "warning" | "error";
 
 /** The lifetime of a success toast, and of a toast with an action. */
 const SUCCESS_MS = 5_000;
@@ -52,6 +54,9 @@ export function useToasts(): Toasts {
           ? {}
           : { actionProps: { children: action.label, onClick: action.onClick } }),
       });
+    },
+    warning(text) {
+      manager.add({ description: text, type: "warning", timeout: ACTION_MS });
     },
     error(text) {
       manager.add({ description: text, type: "error", timeout: 0 });
@@ -82,7 +87,8 @@ export function ToastRegion() {
         className="fixed right-4 bottom-[calc(var(--spacing-dock)+1rem)] z-40 flex w-90 max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         {toasts.map((toast) => {
-          const kind: Kind = toast.type === "error" ? "error" : "success";
+          const kind: Kind =
+            toast.type === "error" || toast.type === "warning" ? toast.type : "success";
           return (
             <Base.Root
               key={toast.id}
@@ -97,13 +103,17 @@ export function ToastRegion() {
                 <span
                   className={clsx(
                     "mt-px shrink-0 [&>svg]:size-[18px]",
-                    kind === "error" ? "text-danger" : "text-success",
+                    kind === "error"
+                      ? "text-danger"
+                      : kind === "warning"
+                        ? "text-warning"
+                        : "text-success",
                   )}
                 >
-                  {kind === "error" ? (
-                    <Icon icon={CircleAlert} name="circle-alert" />
-                  ) : (
+                  {kind === "success" ? (
                     <Icon icon={CircleCheck} name="circle-check" />
+                  ) : (
+                    <Icon icon={CircleAlert} name="circle-alert" />
                   )}
                 </span>
                 <Base.Description className="flex-1" />
@@ -121,17 +131,19 @@ export function ToastRegion() {
                     {toast.actionProps.children}
                   </button>
                 )}
-                {kind === "error" ? (
+                {kind === "success" ? null : (
                   <button
                     type="button"
-                    className="text-sm leading-5 font-medium text-muted"
+                    aria-label={t("common.dismiss")}
+                    title={t("common.dismiss")}
+                    className="relative -my-0.5 inline-flex size-6 items-center justify-center text-muted before:absolute before:-inset-2.5 hover:text-text"
                     onClick={() => {
                       close(toast.id);
                     }}
                   >
-                    {t("common.dismiss")}
+                    <Icon icon={X} name="x" />
                   </button>
-                ) : null}
+                )}
               </Base.Content>
             </Base.Root>
           );

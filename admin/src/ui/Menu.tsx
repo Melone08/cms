@@ -78,12 +78,20 @@ function Items({ items }: { items: readonly MenuItem[] }) {
       ) : (
         <Base.SubmenuRoot>
           <Base.SubmenuTrigger disabled={item.disabled} className={ITEM}>
-            {item.label}
+            <span className="flex items-center gap-2.5">
+              {item.icon === undefined ? null : (
+                <span className="text-muted">
+                  <Icon icon={item.icon} name="item" />
+                </span>
+              )}
+              {item.label}
+            </span>
             <Icon icon={ChevronRight} name="chevron-right" />
           </Base.SubmenuTrigger>
           <Base.Portal>
-            <Base.Positioner sideOffset={4} className="z-50">
-              <Base.Popup className={POPUP}>
+            <Base.Positioner sideOffset={4} className={SHEET_POSITION}>
+              <Base.Popup className={clsx(POPUP, SHEET)}>
+                <SheetTitle>{item.label.replace(/…$/, "")}</SheetTitle>
                 <Items items={item.children} />
               </Base.Popup>
             </Base.Positioner>

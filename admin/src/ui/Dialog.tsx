@@ -6,6 +6,9 @@ import { t } from "../i18n";
 import { buttonClass } from "./Button";
 import { Icon } from "./Icon";
 
+/** The button "Close" in the top corner of a dialog. */
+export const DIALOG_CLOSE = buttonClass("ghost", "absolute top-4 right-4 w-control px-0!");
+
 /** Why a dialog asks to close: Escape, a press outside it, or anything else (a close button). */
 export type CloseReason = "escape" | "outside" | "other";
 
@@ -84,7 +87,7 @@ export function Dialog({
                   size !== "palette" &&
                     "max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-w-none max-md:translate-none max-md:border-x-0 max-md:border-b-0",
                   size === "palette" ? "max-w-[640px] overflow-hidden" : "p-6",
-                  size === "lg" ? "max-w-2xl" : size === "md" ? "max-w-md" : null,
+                  size === "lg" ? "max-w-2xl" : size === "md" ? "max-w-120" : null,
                 ),
           )}
         >
@@ -96,15 +99,12 @@ export function Dialog({
             {title}
           </Base.Title>
           {closeButton ? (
-            <Base.Close
-              aria-label={t("common.close")}
-              className={buttonClass("ghost", "absolute top-4 right-4 w-control px-0!")}
-            >
+            <Base.Close aria-label={t("common.close")} className={DIALOG_CLOSE}>
               <Icon icon={X} name="x" />
             </Base.Close>
           ) : null}
           {description === undefined ? null : (
-            <Base.Description className="mt-2 text-base text-muted">{description}</Base.Description>
+            <Base.Description className="mt-2 text-base text-body">{description}</Base.Description>
           )}
           <div className={titleHidden ? undefined : "mt-4"}>{children}</div>
         </Base.Popup>

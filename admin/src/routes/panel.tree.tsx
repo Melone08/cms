@@ -1,6 +1,20 @@
 import { clsx } from "clsx";
 import { ActionBar, ScreenToolbar } from "../app/ActionBar";
-import { ChevronDown, ChevronRight, Ellipsis, FileText, House, Plus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  FilePlus2,
+  FileText,
+  FolderInput,
+  House,
+  LoaderCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import {
   useCallback,
   useContext,
@@ -24,6 +38,7 @@ import { DataContext } from "../data/context";
 import { allowsChild, contentTypeOf, panelOf, useSchema } from "../data/schema";
 import { useSession, useSessionStore } from "../data/session";
 import { pickLabel, t, useLanguage } from "../i18n";
+import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { Button, buttonClass } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -35,6 +50,27 @@ import { Tree, type TreeNode } from "../ui/Tree";
 import { Link } from "../ui/Link";
 
 /**
+ * The measures of a row, as variables on the tree: where the first level starts, how far each level
+ * goes in, and the room of the chevron.
+ */
+const MEASURES =
+  "[--tree-fold:24px] [--tree-start:var(--spacing-gutter)] [--tree-step:26px] max-md:[--tree-fold:18px] max-md:[--tree-start:0px] max-md:[--tree-step:16px]";
+
+/** Where the content of an item at `level` starts. */
+function indent(level: number): string {
+  return `calc(var(--tree-start) + ${String(level - 1)} * var(--tree-step))`;
+}
+
+/** The columns beside the title. A phone keeps only the status and the menu. */
+const TYPE_COLUMN = "w-28 shrink-0 text-sm text-body lg:w-36 xl:w-48";
+const STATUS_COLUMN = "w-36 shrink-0 xl:w-56";
+const MENU_COLUMN = "flex w-8 shrink-0 justify-end max-md:w-control";
+
+/** A row: 48 px as in a list, and higher on a phone, where it is a touch target. */
+const ROW =
+  "relative flex h-12 items-center border-b border-border-default pr-gutter hover:bg-surface-subtle max-md:h-17 max-md:pr-0";
+
+/**
  * The hairlines that join an item to its ancestors: one under the chevron of each ancestor level,
  * across the full height of the row.
  */
@@ -43,8 +79,8 @@ function IndentGuides({ level }: { level: number }) {
     <span
       key={index}
       aria-hidden="true"
-      className="absolute inset-y-0 w-px bg-border-default"
-      style={{ left: `${String(index * 20 + 22)}px` }}
+      className="absolute inset-y-0 w-px bg-border-raised"
+      style={{ left: `calc(${indent(index + 1)} + var(--tree-fold) / 2)` }}
     />
   ));
 }
@@ -139,6 +175,7 @@ export default function View({ props }: ViewProps) {
   const searching = q !== "";
   const storageKey = `oxleaf.tree.${group}.${handle}`;
 
+  const phone = !useMediaQuery(RAIL);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
     const stored = readExpanded(storageKey);
     return new Set(stored ?? (rootRow === null ? [] : [rootRow.leaf]));
@@ -393,15 +430,38 @@ export default function View({ props }: ViewProps) {
     if (result !== undefined) requestFocus(row.leaf);
   };
 
+  /** The list panel that holds the row's children, and the text of the link to it. */
+  const childPanelOf = (row: TreeRow): { to: string; text: string } | null => {
+    const handleOf = row.children_panel ?? null;
+    const target = handleOf === null || schema === null ? null : panelOf(schema, group, handleOf);
+    if (target === null) return null;
+    return {
+      to: `/admin/sites/${site}/panels/${target.handle}`,
+      text: t("tree.openIn", { panel: pickLabel(target.label, language) }),
+    };
+  };
+
   const menuItems = (row: TreeRow): MenuItem[] => {
     const items: MenuItem[] = [
       {
         label: t("tree.open"),
+        icon: FileText,
         onSelect: () => {
           open(row.leaf);
         },
       },
     ];
+    // A phone has no room for the link in the row.
+    const childPanel = phone ? childPanelOf(row) : null;
+    if (childPanel !== null) {
+      items.push({
+        label: childPanel.text,
+        icon: ArrowUpRight,
+        onSelect: () => {
+          void router.navigate(childPanel.to);
+        },
+      });
+    }
     const types = childTypes(row);
     if (canEdit && types.length > 0) {
       const [only] = types;
@@ -409,12 +469,14 @@ export default function View({ props }: ViewProps) {
         types.length === 1 && only !== undefined
           ? {
               label: t("tree.addChild"),
+              icon: FilePlus2,
               onSelect: () => {
                 void router.navigate(createUrl(only, row.leaf));
               },
             }
           : {
               label: t("tree.addChild"),
+              icon: FilePlus2,
               children: types.map((type) => ({
                 label: typeLabel(type),
                 onSelect: () => {
@@ -435,6 +497,8 @@ export default function View({ props }: ViewProps) {
       items.push(
         {
           label: t("tree.move"),
+          icon: FolderInput,
+          startsGroup: true,
           onSelect: () => {
             setMoving({ row, start: null });
           },
@@ -443,6 +507,7 @@ export default function View({ props }: ViewProps) {
         // not known: reordering waits for the search to be cleared, as dragging does.
         {
           label: t("tree.moveUp"),
+          icon: ArrowUp,
           disabled: searching || previous === undefined,
           onSelect: () => {
             if (!searching && previous !== undefined) void reorder(row, { before: previous.leaf });
@@ -450,6 +515,7 @@ export default function View({ props }: ViewProps) {
         },
         {
           label: t("tree.moveDown"),
+          icon: ArrowDown,
           disabled: searching || (next === undefined && !moreFollow),
           onSelect: () => {
             if (searching) return;
@@ -468,6 +534,9 @@ export default function View({ props }: ViewProps) {
     if (canDelete && !isRoot)
       items.push({
         label: t("leaf.delete"),
+        icon: Trash2,
+        danger: true,
+        startsGroup: true,
         onSelect: () => {
           setDeleting(row);
         },
@@ -671,13 +740,13 @@ export default function View({ props }: ViewProps) {
       const level = cache.get(node.id.slice(MORE.length));
       return (
         <div
-          className="relative flex h-10 items-center border-b border-border-default pr-2 hover:bg-surface-sunken"
-          style={{ paddingLeft: `${String((node.level - 1) * 20 + 12 + 28)}px` }}
+          className={ROW}
+          style={{ paddingLeft: `calc(${indent(node.level)} + var(--tree-fold) + 6px)` }}
         >
           <IndentGuides level={node.level} />
           <span
             id={`tree-title-${node.id}`}
-            className="cursor-pointer text-accent"
+            className="cursor-pointer text-base font-medium text-accent"
             onClick={() => {
               openNode(node.id);
             }}
@@ -690,16 +759,12 @@ export default function View({ props }: ViewProps) {
     const row = byId.get(node.id);
     if (row === undefined) return null;
     const title = titleOf(row);
-    const childPanel =
-      row.children_panel === null || row.children_panel === undefined || schema === null
-        ? null
-        : panelOf(schema, group, row.children_panel);
-    const openIn =
-      childPanel === null ? "" : t("tree.openIn", { panel: pickLabel(childPanel.label, language) });
+    const childPanel = childPanelOf(row);
+    const home = row.path === "/";
     return (
       <div
-        className="relative flex h-10 items-center gap-2 border-b border-border-default pr-3 hover:bg-surface-sunken"
-        style={{ paddingLeft: `${String((node.level - 1) * 20 + 12)}px` }}
+        className={ROW}
+        style={{ paddingLeft: indent(node.level) }}
         onPointerDown={(event) => {
           onRowPointerDown(row, event);
         }}
@@ -707,26 +772,40 @@ export default function View({ props }: ViewProps) {
         <IndentGuides level={node.level} />
         <span
           aria-hidden="true"
-          className="inline-flex size-5 items-center justify-center text-muted"
+          className={clsx(
+            "relative inline-flex w-(--tree-fold) shrink-0 items-center justify-center text-muted",
+            // The whole height of the row opens and closes it.
+            node.expanded !== undefined &&
+              "cursor-pointer before:absolute before:-inset-x-1 before:-inset-y-4 max-md:before:-inset-x-3 max-md:before:-inset-y-6",
+          )}
           onClick={() => {
             if (node.expanded !== undefined) toggle(node.id, !node.expanded);
           }}
         >
-          {node.expanded === undefined ? null : (
+          {node.expanded === undefined ? null : node.busy === true ? (
+            <span className="animate-spin">
+              <Icon icon={LoaderCircle} name="loader" />
+            </span>
+          ) : (
             <Icon icon={node.expanded ? ChevronDown : ChevronRight} name="chevron" />
           )}
         </span>
-        <span aria-hidden="true" className="inline-flex text-text">
-          <Icon
-            icon={row.path === "/" ? House : FileText}
-            name={row.path === "/" ? "house" : "file-text"}
-          />
+        <span
+          aria-hidden="true"
+          className={clsx(
+            "ml-1.5 inline-flex shrink-0 max-md:hidden [&>svg]:size-[17px]",
+            home ? "text-accent" : "text-muted",
+          )}
+        >
+          <Icon icon={home ? House : FileText} name={home ? "house" : "file-text"} />
         </span>
         <span
           id={`tree-title-${row.leaf}`}
-          className={
-            row.status === "disabled" ? "cursor-pointer text-muted" : "cursor-pointer text-text"
-          }
+          title={title}
+          className={clsx(
+            "ml-[9px] min-w-0 cursor-pointer text-base font-medium max-md:ml-1.5 max-md:line-clamp-2 max-md:text-md max-md:leading-5.5 md:truncate",
+            row.status === "disabled" ? "text-muted" : "text-text",
+          )}
           onClick={() => {
             if (suppressClick.current) {
               suppressClick.current = false;
@@ -737,41 +816,45 @@ export default function View({ props }: ViewProps) {
         >
           {title}
         </span>
-        <span className="flex-1" />
-        {childPanel === null ? null : (
+        {childPanel === null || phone ? null : (
           <Link
-            to={`/admin/sites/${site}/panels/${childPanel.handle}`}
+            to={childPanel.to}
             tabIndex={-1}
-            className="text-sm"
+            className="ml-[18px] inline-flex shrink-0 items-center gap-1.5 text-sm font-medium [&>svg]:size-3.5"
           >
-            {openIn}
+            {childPanel.text}
+            <Icon icon={ArrowUpRight} name="arrow-up-right" />
           </Link>
         )}
+        <span className="min-w-2 flex-1" />
         {/* The item is named by its title and described by its type and status (`describedBy`). */}
-        <span id={`tree-type-${row.leaf}`} className="w-36 shrink-0 pl-4 text-sm text-muted">
+        <span id={`tree-type-${row.leaf}`} className={clsx(TYPE_COLUMN, "max-md:sr-only")}>
           {typeLabel(row.content_type)}
         </span>
-        <span className="w-44 shrink-0">
+        <span className={clsx(STATUS_COLUMN, "max-md:w-auto")}>
           <StatusBadge status={row.status} textId={`tree-status-${row.leaf}`} />
         </span>
-        <Menu
-          label={t("tree.actionsFor", { title })}
-          open={menuFor === row.leaf}
-          onOpenChange={(next) => {
-            setMenuFor(next ? row.leaf : null);
-          }}
-          triggerTabIndex={-1}
-          triggerClassName="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-surface-sunken data-popup-open:bg-surface-sunken"
-          // The popup leaves a frame after the menu closes. When another row's menu opened in
-          // that frame, focus stays there: taking it back would close that menu (focus-out).
-          finalFocus={() =>
-            openMenu.current !== null && openMenu.current !== row.leaf
-              ? false
-              : (document.querySelector<HTMLElement>(`[data-tree-id="${row.leaf}"]`) ?? true)
-          }
-          trigger={<Icon icon={Ellipsis} name="ellipsis" />}
-          items={menuItems(row)}
-        />
+        <span className={MENU_COLUMN}>
+          <Menu
+            label={t("tree.actionsFor", { title })}
+            sheetTitle={title}
+            open={menuFor === row.leaf}
+            onOpenChange={(next) => {
+              setMenuFor(next ? row.leaf : null);
+            }}
+            triggerTabIndex={-1}
+            triggerClassName="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-body hover:bg-surface-sunken data-popup-open:bg-surface-sunken max-md:size-control [&>svg]:size-[18px]"
+            // The popup leaves a frame after the menu closes. When another row's menu opened in
+            // that frame, focus stays there: taking it back would close that menu (focus-out).
+            finalFocus={() =>
+              openMenu.current !== null && openMenu.current !== row.leaf
+                ? false
+                : (document.querySelector<HTMLElement>(`[data-tree-id="${row.leaf}"]`) ?? true)
+            }
+            trigger={<Icon icon={Ellipsis} name="ellipsis" />}
+            items={menuItems(row)}
+          />
+        </span>
       </div>
     );
   };
@@ -784,6 +867,7 @@ export default function View({ props }: ViewProps) {
       </ActionBar>
       <ScreenToolbar>
         <SearchInput
+          wide={phone}
           label={t("list.search", { panel: panelName })}
           value={text}
           onChange={(event) => {
@@ -791,25 +875,28 @@ export default function View({ props }: ViewProps) {
           }}
         />
         {searching ? (
-          <span className="text-base text-muted">{t("tree.matches", { n: matches })}</span>
+          <span className="ml-auto shrink-0 text-sm text-muted">
+            {t("tree.matches", { n: matches })}
+          </span>
         ) : null}
       </ScreenToolbar>
       <div
         ref={wrapper}
         className={clsx(
-          "relative border border-border-default bg-surface [&_[role=treeitem]:last-child>div]:border-b-0",
+          "relative -mx-gutter -mt-4 max-md:mx-0 max-md:-mt-4",
+          MEASURES,
           drag !== null && "select-none",
         )}
       >
         {/* The column headers repeat what each item's description says, for the eye only. */}
         <div
           aria-hidden="true"
-          className="flex h-10 items-center gap-2 border-b border-border-default bg-bg pr-3 pl-3 text-sm font-medium text-muted"
+          className="flex h-10 items-center border-b border-border-default bg-bg px-gutter text-sm font-medium text-muted max-md:hidden"
         >
           <span className="flex-1">{t("tree.col.title")}</span>
-          <span className="w-36 shrink-0 pl-4">{t("tree.col.type")}</span>
-          <span className="w-44 shrink-0">{t("tree.col.status")}</span>
-          <span className="w-7 shrink-0" />
+          <span className={clsx(TYPE_COLUMN, "text-muted!")}>{t("tree.col.type")}</span>
+          <span className={STATUS_COLUMN}>{t("tree.col.status")}</span>
+          <span className={MENU_COLUMN} />
         </div>
         <Tree
           label={panelName}
@@ -829,7 +916,7 @@ export default function View({ props }: ViewProps) {
             data-testid="drop-indicator"
             className={
               indicator.height > 2
-                ? "pointer-events-none absolute inset-x-0 rounded-md border-2 border-accent"
+                ? "pointer-events-none absolute inset-x-0 border-2 border-accent"
                 : "pointer-events-none absolute inset-x-0 bg-accent"
             }
             style={{ top: `${String(indicator.top)}px`, height: `${String(indicator.height)}px` }}
@@ -840,8 +927,10 @@ export default function View({ props }: ViewProps) {
         <p className="text-base text-muted">{t("tree.searchCapped")}</p>
       ) : null}
       {emptySubtree ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-base text-text">{t("list.empty", { plural: firstPlural })}</p>
+        <div className="flex flex-col items-center gap-4 py-10 text-center">
+          <p className="text-lg font-semibold text-text">
+            {t("list.empty", { plural: firstPlural })}
+          </p>
           {addControl}
         </div>
       ) : null}

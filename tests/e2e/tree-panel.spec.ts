@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, ids, loginAs, setFault, test } from "./fixture.ts";
+import { expect, expectNoSeriousA11yViolations, ids, loginAs, setFault, test } from "./fixture.ts";
 
 const PAGES = "/admin/sites/demo-en/panels/pages";
 
@@ -259,4 +259,39 @@ test("AC-TREE-14 End and Home move focus with one item in the tab order", async 
   await page.keyboard.press("Home");
   await expect(item(page, "Home")).toBeFocused();
   await expect(tabbable).toHaveCount(1);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const width of [320, 390]) {
+    test(`AC-TREE-15 the rows fit ${String(width)} px and the menu holds what they leave out`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await loginAs(page, "ada");
+      await openPages(page);
+
+      await expectStatus(page, "Spring campaign", "Scheduled");
+      expect((await item(page, "News").boundingBox())?.height).toBeGreaterThanOrEqual(68);
+      await expect(item(page, "News").getByRole("link")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expectNoSeriousA11yViolations(page);
+
+      // The chevron is a touch target of the row's height.
+      const about = await item(page, "About us").boundingBox();
+      if (about === null) throw new Error("the row has no box");
+      await page.mouse.click(about.x + 25, about.y + 10);
+      await expect(item(page, "Team")).toBeVisible();
+
+      await page.getByRole("button", { name: "Actions for News" }).click();
+      const menu = page.getByRole("menu", { name: "Actions for News" });
+      const box = await menu.boundingBox();
+      expect(box?.width).toBe(width);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(844);
+      await expectNoSeriousA11yViolations(page);
+      await menu.getByRole("menuitem", { name: "Open in News" }).click();
+      await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/panels\/news$/);
+    });
+  }
 });
