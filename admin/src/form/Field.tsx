@@ -73,13 +73,15 @@ export function useRenderProbe(name: string, component: string): void {
   probe?.(name, component);
 }
 
-/** The types whose control is a group of controls: the shell names a group instead of a control. */
 /** The types whose component draws the label itself, in the header of its items. */
 const ITEM_TYPES: ReadonlySet<string> = new Set(["blocks", "list"]);
 
+/** Fields of several leaves or assets, whose rows have such a header too. */
+const ROW_TYPES: ReadonlySet<string> = new Set(["relation", "asset"]);
+
+/** The types whose control is a group of controls: the shell names a group instead of a control. */
 const GROUP_TYPES: ReadonlySet<string> = new Set([
   "struct",
-  "multi-select",
   "link",
   "embed",
   "blocks",
@@ -270,6 +272,8 @@ function FieldShell({ field, name, path }: FieldShellProps) {
   const max =
     field.type === "text" && typeof field.options["max"] === "number" ? field.options["max"] : null;
   const inside = useContext(InsideItemContext);
+  const items = ITEM_TYPES.has(field.type);
+  const rows = ROW_TYPES.has(field.type) && field.options["multiple"] === true;
   const alone = useContext(AloneContext) && field.type === "struct";
   const group = GROUP_TYPES.has(field.type);
   // `aria-required` fits an input, not a group of buttons, checkboxes or fields; such a group says
@@ -374,7 +378,7 @@ function FieldShell({ field, name, path }: FieldShellProps) {
     </>
   );
 
-  if (ITEM_TYPES.has(field.type)) {
+  if (items || rows) {
     return (
       <ControlContext.Provider value={wiring}>
         <div
@@ -391,7 +395,9 @@ function FieldShell({ field, name, path }: FieldShellProps) {
                   <span
                     id={`${id}-label`}
                     className={
-                      inside ? "text-base font-medium text-text" : "text-md font-semibold text-text"
+                      inside || rows
+                        ? "text-base font-medium text-text"
+                        : "text-md font-semibold text-text"
                     }
                   >
                     {label}
@@ -443,7 +449,7 @@ function FieldShell({ field, name, path }: FieldShellProps) {
           data-field={pathKey}
           aria-labelledby={`${id}-label`}
           aria-describedby={describedBy}
-          className="flex min-w-0 flex-col gap-2"
+          className="flex min-w-0 flex-col gap-1.5"
         >
           <div className={alone ? "sr-only" : "flex min-h-5 flex-wrap items-center gap-2"}>
             <span id={`${id}-label`} className="text-base font-medium text-text">

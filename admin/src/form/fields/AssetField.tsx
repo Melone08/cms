@@ -1,19 +1,6 @@
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { GripVertical, MoreHorizontal, TriangleAlert } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
+import { Ellipsis, Images, Plus, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { hasCapability } from "../../app/access";
 import { AssetThumb } from "../../app/AssetThumb";
 import { useUploadQueue } from "../../app/uploads";
@@ -23,24 +10,21 @@ import { siteOf } from "../../data/schema";
 import { useSession } from "../../data/session";
 import type { UploadedAsset } from "../../data/upload";
 import { pickLabel, t, useLanguage } from "../../i18n";
-import { Button } from "../../ui/Button";
+import { formatDimensions } from "../../i18n/format";
+import { RAIL, useMediaQuery } from "../../lib/media";
+import { Button, IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Menu } from "../../ui/Menu";
 import { AltSlideOver } from "../asset/AltSlideOver";
 import { AssetPicker } from "../asset/AssetPicker";
-import { SortableItem, useReorderAnnouncements } from "../blocks/sortable";
+import { DASHED } from "../blocks/ItemList";
 import { useControlProps, useFieldValue, useFormContext, useRenderProbe } from "../Field";
 import { useFormState } from "../model";
 import { toFormName } from "../paths";
+import { useEmptied } from "../references/emptied";
+import { RowList } from "../references/RowList";
 import { assetSummaryOf, type AssetSummary } from "../refs";
 import type { FieldProps } from "../registry";
-
-/** `ids` with `id` moved to `index`. */
-function moveId(ids: readonly string[], id: string, index: number): string[] {
-  const rest = ids.filter((candidate) => candidate !== id);
-  const at = Math.max(0, Math.min(index, rest.length));
-  return [...rest.slice(0, at), id, ...rest.slice(at)];
-}
 
 function idsOf(value: unknown): string[] {
   return (
@@ -53,12 +37,87 @@ function idsOf(value: unknown): string[] {
 }
 
 /**
- * Asset: the chosen assets as cards from the form's reference store, picked through the asset
- * picker or uploaded straight into the root folder. A single field shows "Choose {label}" and
- * "Upload", or the card with its alt text on the form's site (or "No alt text for {site}" with
- * "Add alt text"), "Replace" and "Remove"; a multiple field lists cards to reorder with a counter
- * and "Add {label}". An asset that is gone shows "Missing item". Writes asset identifiers in list
- * order.
+ * What a card or a row shows of an asset: its thumbnail, file name, size in pixels and alt text on
+ * the site, or that it has none. "Missing item" for an asset that is gone.
+ */
+function AssetText({
+  id,
+  summary,
+  siteName,
+  row = false,
+  onAddAlt,
+}: {
+  id: string;
+  summary: AssetSummary | null | undefined;
+  siteName: string;
+  /** A row of several assets, whose thumbnail is smaller. */
+  row?: boolean;
+  /** "Add alt text", for a user who may. */
+  onAddAlt?: (() => void) | undefined;
+}) {
+  const size = row
+    ? "h-10 w-14 shrink-0 rounded-sm"
+    : "h-[52px] w-[74px] shrink-0 rounded-sm max-md:h-[46px] max-md:w-[52px]";
+  if (summary === null) {
+    return (
+      <>
+        <span className={`${size} flex items-center justify-center bg-warning-subtle text-warning`}>
+          <Icon icon={TriangleAlert} name="warning" />
+        </span>
+        <span className="min-w-0 flex-1 text-base font-medium text-text">
+          {t("relation.missing")}
+        </span>
+      </>
+    );
+  }
+  const filename = summary?.filename ?? id;
+  const alt = typeof summary?.alt === "string" ? summary.alt : "";
+  const pixels =
+    typeof summary?.width === "number" && typeof summary.height === "number"
+      ? `${formatDimensions(summary.width, summary.height)} px`
+      : null;
+  return (
+    <>
+      <AssetThumb
+        url={summary?.thumbnail_url}
+        alt={alt === "" ? filename : alt}
+        kind={summary?.kind}
+        className={size}
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-base font-medium text-text" title={filename}>
+          {filename}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-xs text-muted">
+          {pixels === null ? null : <span className="shrink-0">{pixels}</span>}
+          {summary?.kind !== "image" ? null : alt !== "" ? (
+            <span className="min-w-0 truncate" title={alt}>
+              {alt}
+            </span>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5 font-medium text-warning [&>svg]:size-3.5 [&>svg]:shrink-0">
+                <Icon icon={TriangleAlert} name="warning" />
+                {t("asset.noAlt", { site: siteName })}
+              </span>
+              {onAddAlt === undefined ? null : (
+                <Button variant="link" className="text-xs!" onClick={onAddAlt}>
+                  {t("asset.addAlt")}
+                </Button>
+              )}
+            </>
+          )}
+        </span>
+      </span>
+    </>
+  );
+}
+
+/**
+ * Asset: the chosen assets from the form's reference store, picked through the asset picker or
+ * uploaded straight into the root folder. A single field shows "Choose {label}" and "Upload", or a
+ * card with the asset, "Replace" and "Remove" (in a menu on a phone); a multiple field lists rows to
+ * reorder with a counter, "Upload" and "Add {label}". Writes asset identifiers in list order.
  */
 export function AssetField(props: FieldProps) {
   useRenderProbe(props.name, "AssetField");
@@ -80,10 +139,9 @@ export function AssetField(props: FieldProps) {
   const current = () => idsOf(form.getValue(props.name));
   const [picking, setPicking] = useState(false);
   const [altFor, setAltFor] = useState<string | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  const wide = useMediaQuery(RAIL);
   const fileInput = useRef<HTMLInputElement>(null);
   const editable = !props.disabled;
-  const atMax = multiple && max !== null && ids.length >= max;
   const siteName = siteOf(form.schema, form.site)?.site.name ?? form.site;
   const mayUpload = hasCapability(session, "assets.upload");
   const mayEditAsset = hasCapability(session, "assets.edit");
@@ -115,8 +173,10 @@ export function AssetField(props: FieldProps) {
       .slice(0, room);
     form.setValue(name, [...list, ...added]);
   };
-  const remove = (id: string) => {
-    setValue(multiple ? current().filter((candidate) => candidate !== id) : null);
+  const emptied = useEmptied(props.id, ids.length === 0);
+  const remove = () => {
+    emptied();
+    setValue(null);
   };
 
   const { queue, rows: uploads } = useUploadQueue({
@@ -129,41 +189,29 @@ export function AssetField(props: FieldProps) {
     },
   });
 
-  const open = (element: HTMLElement | null) => {
-    opener.current = element;
+  const open = () => {
     setPicking(true);
   };
-
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const announcements = useReorderAnnouncements(ids, nameOf);
-  const onDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (over === null || active.id === over.id) return;
-    const list = current();
-    setValue(moveId(list, String(active.id), list.indexOf(String(over.id))));
+  const describedBy = control["aria-describedby"];
+  const invalid = control["aria-invalid"];
+  const onBlur = () => {
+    control.onBlur();
   };
 
-  const wiring = {
-    "aria-describedby": control["aria-describedby"],
-    "aria-invalid": control["aria-invalid"],
-    // `aria-required` belongs to inputs, not to the buttons this field's control is made of: the
-    // description, which starts with "Required" on a required field (`Field`), says it instead.
-    onBlur: () => {
-      control.onBlur();
-    },
-  };
-
-  const uploadButton =
+  const upload =
     editable && mayUpload ? (
       <>
         <Button
+          {...(multiple
+            ? wide
+              ? { size: "sm" as const }
+              : { variant: "link" as const, className: "h-control! text-base!" }
+            : { className: "h-field" })}
           onClick={() => {
             fileInput.current?.click();
           }}
         >
+          <Icon icon={Upload} name="upload" />
           {t("assets.upload")}
         </Button>
         <input
@@ -179,58 +227,12 @@ export function AssetField(props: FieldProps) {
         />
       </>
     ) : null;
-
-  /** A card's thumbnail, file name and alt text line; "Missing item" for an asset that is gone. */
-  const cardBody = (id: string): ReactNode => {
-    const summary = summaryOf(id);
-    if (summary === null) {
-      return <span className="text-base text-text">{t("relation.missing")}</span>;
-    }
-    const filename = nameOf(id);
-    const alt = typeof summary?.alt === "string" ? summary.alt : "";
-    return (
-      <>
-        <AssetThumb
-          url={summary?.thumbnail_url}
-          alt={alt === "" ? filename : alt}
-          kind={summary?.kind}
-          className="size-14 shrink-0 rounded-sm"
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base text-text">{filename}</span>
-          {summary?.kind !== "image" ? null : alt !== "" ? (
-            <span className="truncate text-sm text-muted">{alt}</span>
-          ) : (
-            <span className="flex items-center gap-1 text-sm text-warning">
-              <Icon icon={TriangleAlert} name="warning" />
-              {t("asset.noAlt", { site: siteName })}
-            </span>
-          )}
-        </span>
-      </>
-    );
-  };
-  const addAltButton = (id: string) => {
-    const summary = summaryOf(id);
-    if (
-      summary === null ||
-      summary?.kind !== "image" ||
-      (typeof summary.alt === "string" && summary.alt !== "") ||
-      !mayEditAsset
-    ) {
-      return null;
-    }
-    return (
-      <Button
-        variant="ghost"
-        onClick={() => {
+  const addAlt = (id: string) =>
+    mayEditAsset
+      ? () => {
           setAltFor(id);
-        }}
-      >
-        {t("asset.addAlt")}
-      </Button>
-    );
-  };
+        }
+      : undefined;
 
   const extras = (
     <>
@@ -240,7 +242,7 @@ export function AssetField(props: FieldProps) {
         onClose={() => {
           setPicking(false);
         }}
-        title={t("relation.choose", { label })}
+        title={multiple ? t("relation.add", { label }) : t("relation.choose", { label })}
         site={form.site}
         accept={accept}
         multiple={multiple}
@@ -253,7 +255,7 @@ export function AssetField(props: FieldProps) {
           });
           take(assets);
         }}
-        finalFocus={() => document.getElementById(props.id) ?? opener.current}
+        finalFocus={() => document.getElementById(props.id)}
       />
       <AltSlideOver
         asset={altFor}
@@ -269,157 +271,109 @@ export function AssetField(props: FieldProps) {
     </>
   );
 
-  if (!multiple) {
-    const id = ids[0];
+  if (multiple) {
     return (
       <div className="flex flex-col gap-2">
-        {id === undefined ? (
-          editable ? (
-            <div className="flex gap-2">
-              <Button
-                id={props.id}
-                {...wiring}
-                onClick={(event) => {
-                  open(event.currentTarget);
-                }}
-              >
-                {t("relation.choose", { label })}
-              </Button>
-              {uploadButton}
-            </div>
-          ) : (
-            <p id={props.id} tabIndex={-1} className="text-base text-muted">
-              {t("field.noValue")}
-            </p>
-          )
-        ) : (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-border-default px-3 py-2">
-            {cardBody(id)}
-            {editable ? (
-              <span className="flex flex-wrap items-center gap-1">
-                {addAltButton(id)}
-                <Button
-                  id={props.id}
-                  variant="ghost"
-                  {...wiring}
-                  onClick={(event) => {
-                    open(event.currentTarget);
-                  }}
-                >
-                  {t("asset.replace")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    remove(id);
-                  }}
-                >
-                  {t("blocks.remove")}
-                </Button>
-              </span>
-            ) : null}
-          </div>
-        )}
+        <RowList
+          id={props.id}
+          ids={ids}
+          current={current}
+          max={max}
+          editable={editable}
+          labelOf={nameOf}
+          addLabel={t("relation.add", { label })}
+          describedBy={describedBy}
+          extra={upload}
+          onAdd={open}
+          onBlur={onBlur}
+          onChange={setValue}
+        >
+          {(id) => <AssetText id={id} summary={summaryOf(id)} siteName={siteName} row />}
+        </RowList>
         {extras}
       </div>
     );
   }
 
-  const maxId = `${props.id}-max`;
+  const id = ids[0];
   return (
     <div className="flex flex-col gap-2">
-      {max === null ? null : (
-        <p className="text-sm text-muted">{t("blocks.count", { count: ids.length, max })}</p>
-      )}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
-        accessibility={{ announcements }}
-      >
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col gap-2">
-            {ids.map((id, index) => (
-              <SortableItem key={id} uid={id} disabled={!editable}>
-                {({ nodeRef, style, handle }) => (
-                  <li
-                    ref={nodeRef}
-                    style={style}
-                    className="flex items-center gap-2 rounded-md border border-border-default bg-surface px-2 py-2"
-                  >
-                    {handle === null ? null : (
-                      <button
-                        ref={handle.ref}
-                        type="button"
-                        {...handle.props}
-                        aria-label={t("field.reorder", { label: nameOf(id) })}
-                        className="inline-flex size-7 cursor-grab items-center justify-center rounded-sm text-muted hover:bg-surface-sunken"
-                      >
-                        <Icon icon={GripVertical} name="grip-vertical" />
-                      </button>
-                    )}
-                    {cardBody(id)}
-                    {editable ? (
-                      <Menu
-                        label={t("field.actionsFor", { label: nameOf(id) })}
-                        trigger={<Icon icon={MoreHorizontal} name="more-horizontal" />}
-                        items={[
-                          {
-                            label: t("blocks.moveUp"),
-                            disabled: index === 0,
-                            onSelect: () => {
-                              setValue(moveId(current(), id, index - 1));
-                            },
-                          },
-                          {
-                            label: t("blocks.moveDown"),
-                            disabled: index === ids.length - 1,
-                            onSelect: () => {
-                              setValue(moveId(current(), id, index + 1));
-                            },
-                          },
-                          {
-                            label: t("blocks.remove"),
-                            onSelect: () => {
-                              remove(id);
-                            },
-                          },
-                        ]}
-                      />
-                    ) : null}
-                  </li>
-                )}
-              </SortableItem>
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
-      {editable ? (
-        <div className="flex flex-col items-start gap-1">
+      {id === undefined ? (
+        editable ? (
           <div className="flex gap-2">
-            <Button
+            <button
+              type="button"
               id={props.id}
-              {...wiring}
-              aria-disabled={atMax ? true : undefined}
-              aria-describedby={
-                [control["aria-describedby"], atMax ? maxId : null].filter(Boolean).join(" ") ||
-                undefined
-              }
-              onClick={(event) => {
-                if (!atMax) open(event.currentTarget);
-              }}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              onClick={open}
+              onBlur={onBlur}
+              className={DASHED}
             >
-              {t("relation.add", { label })}
-            </Button>
-            {atMax ? null : uploadButton}
+              <Icon icon={Plus} name="plus" />
+              {t("relation.choose", { label })}
+            </button>
+            {upload}
           </div>
-          {atMax ? (
-            <p id={maxId} className="text-sm text-muted">
-              {t("blocks.max", { max })}
-            </p>
-          ) : null}
+        ) : (
+          <p id={props.id} tabIndex={-1} className="text-base text-muted">
+            {t("field.noValue")}
+          </p>
+        )
+      ) : (
+        <div
+          className={clsx(
+            "flex min-h-18 items-center gap-3 rounded-md border bg-surface px-2.5 py-2",
+            invalid === true ? "border-danger" : "border-border-raised",
+          )}
+        >
+          <AssetText
+            id={id}
+            summary={summaryOf(id)}
+            siteName={siteName}
+            onAddAlt={editable ? addAlt(id) : undefined}
+          />
+          {!editable ? null : wide ? (
+            <span className="flex shrink-0 items-center gap-1.5">
+              <Button
+                id={props.id}
+                size="sm"
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                onClick={open}
+                onBlur={onBlur}
+              >
+                {t("asset.replace")}
+              </Button>
+              <IconButton
+                size="sm"
+                label={t("field.removeItem", { label: nameOf(id) })}
+                onClick={remove}
+              >
+                <Icon icon={X} name="x" />
+              </IconButton>
+            </span>
+          ) : (
+            <Menu
+              triggerId={props.id}
+              label={t("field.actionsFor", { label: nameOf(id) })}
+              sheetTitle={nameOf(id)}
+              triggerClassName="-mr-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-body data-popup-open:bg-surface-sunken"
+              trigger={<Icon icon={Ellipsis} name="ellipsis" />}
+              items={[
+                { label: t("asset.replace"), icon: Images, onSelect: open },
+                {
+                  label: t("blocks.remove"),
+                  icon: Trash2,
+                  danger: true,
+                  startsGroup: true,
+                  onSelect: remove,
+                },
+              ]}
+            />
+          )}
         </div>
-      ) : null}
+      )}
       {extras}
     </div>
   );

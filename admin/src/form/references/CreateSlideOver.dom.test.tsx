@@ -43,13 +43,18 @@ test("Create and select activated again while the new leaf's summary loads creat
     </FormProviders>,
   );
   const user = userEvent.setup();
-  const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+  const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
   await user.type(within(slideOver).getByRole("textbox", { name: "Title" }), "Seasonal");
   const button = within(slideOver).getByRole("button", { name: "Create and select" });
 
   await user.click(button);
   await waitFor(() => {
-    expect(data.calls.map((call) => call.name)).toEqual(["leaf_create", "ref_summaries"]);
+    // The first read is for the path of the parent, which the slug shows.
+    expect(data.calls.map((call) => call.name)).toEqual([
+      "ref_summaries",
+      "leaf_create",
+      "ref_summaries",
+    ]);
   });
   // The leaf exists and its summary is still loading: the button stays busy, and neither Mod+Enter
   // nor Mod+S creates it again.

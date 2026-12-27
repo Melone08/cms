@@ -180,19 +180,23 @@ test("AC-AFORM-35 the editor's nodes and marks are the profile's, and the toolba
   await editable("Body");
   const toolbar = screen.getByRole("toolbar", { name: "Formatting for Body" });
   expect(
-    within(toolbar)
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label")),
+    [...toolbar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
   ).toEqual([
+    "Text style: Paragraph",
     "Bold",
     "Italic",
-    "Heading 2",
-    "Heading 3",
+    "Link",
+    "Quote",
     "Bulleted list",
     "Numbered list",
-    "Quote",
-    "Link",
     "Line break",
+  ]);
+  await userEvent.click(within(toolbar).getByRole("combobox", { name: /^Text style/ }));
+  const styles = await screen.findAllByRole("option");
+  expect(styles.map((option) => option.textContent)).toEqual([
+    "Paragraph",
+    "Heading 2",
+    "Heading 3",
   ]);
   form.destroy();
 });
@@ -210,9 +214,8 @@ test("AC-AFORM-36 a profile without headings and links offers neither, and typed
   renderForm(form, { schema });
   const area = await editable("Body");
   const toolbar = screen.getByRole("toolbar", { name: "Formatting for Body" });
-  for (const name of ["Heading 2", "Heading 3", "Link"]) {
-    expect(within(toolbar).queryByRole("button", { name })).toBeNull();
-  }
+  expect(within(toolbar).queryByRole("combobox")).toBeNull();
+  expect(within(toolbar).queryByRole("button", { name: "Link" })).toBeNull();
 
   const editor = editorOf(area);
   editor.commands.focus("end");
@@ -384,7 +387,7 @@ test("AC-AFORM-42 an internal link from the link editor is a leaf reference on t
   form.destroy();
 });
 
-test("the field and rich text popover pick an asset, retain its reference and support new tabs", async () => {
+test("the field and rich text pick an asset, retain its reference and support new tabs", async () => {
   const asset = id("asset.priceList");
   const row = {
     id: asset,
@@ -408,24 +411,29 @@ test("the field and rich text popover pick an asset, retain its reference and su
     await userEvent.click(editor.getByRole("radio", { name: "Asset" }));
     await userEvent.click(editor.getByRole("button", { name: "Choose asset" }));
     const picker = await screen.findByRole("dialog", { name: "Choose asset" });
-    await userEvent.click(await within(picker).findByRole("option", { name: row.filename }));
+    await userEvent.click(
+      await within(picker).findByRole("option", { name: new RegExp(`^${row.filename}`) }),
+    );
     await userEvent.click(within(picker).getByRole("button", { name: "Choose" }));
     await editor.findByText(row.filename);
     await userEvent.click(editor.getByRole("checkbox", { name: "Open in a new tab" }));
+    await userEvent.click(editor.getByRole("button", { name: "Apply" }));
   };
   const area = await editable("Body");
   const field = screen.getByRole("group", { name: "Call to action link" });
-  await pick(field);
+  await userEvent.click(within(field).getByRole("button", { name: "Add link" }));
+  await pick(await screen.findByRole("dialog", { name: "Add link" }));
   const target = { type: "asset", asset, new_tab: true };
   expect(form.getValue("fields.cta")).toEqual({ ...target, text: null });
   expect(extractReferences(form.values.fields, uxSchema, "article").assets).toContain(asset);
-  await userEvent.click(within(field).getByRole("button", { name: "Remove" }));
+  expect(within(field).getByText(row.filename)).toBeTruthy();
+  await userEvent.click(within(field).getByRole("button", { name: "Remove link" }));
   expect(form.getValue("fields.cta")).toBeNull();
+  // The button went away with the link; the focus stays on the field.
+  expect(document.activeElement).toBe(within(field).getByRole("button", { name: "Add link" }));
   select(editorOf(area), "Welcome");
   await userEvent.click(screen.getByRole("button", { name: "Link" }));
-  const popover = await screen.findByRole("dialog", { name: "Link" });
-  await pick(popover);
-  await userEvent.click(within(popover).getByRole("button", { name: "Apply" }));
+  await pick(await screen.findByRole("dialog", { name: "Add link" }));
   await waitFor(() => {
     expect(extractReferences(form.values.fields, uxSchema, "article").assets).toContain(asset);
   });
@@ -451,18 +459,31 @@ test("a page keeps its query and new tab when switching link types", async () =>
   });
   renderForm(form);
   const field = within(screen.getByRole("group", { name: "Call to action link" }));
-  const suffix = field.getByRole("textbox", { name: "Page anchor or query (optional)" });
-  await userEvent.type(suffix, " ?view=all#intro ");
-  await userEvent.click(field.getByRole("checkbox", { name: "Open in a new tab" }));
-  await userEvent.click(field.getByRole("radio", { name: "URL" }));
-  await userEvent.type(field.getByRole("textbox", { name: "URL" }), " #top ");
+  const edit = async () => {
+    await userEvent.click(field.getByRole("button", { name: "Edit link" }));
+    return within(await screen.findByRole("dialog", { name: "Edit link" }));
+  };
+  const first = await edit();
+  await userEvent.click(first.getByRole("radio", { name: "URL" }));
+  // Enter in an input applies.
+  await userEvent.type(first.getByRole("textbox", { name: "URL" }), " #top {Enter}");
   expect(form.getValue("fields.cta")).toEqual({
     type: "url",
     url: "#top",
     text: "More",
     new_tab: false,
   });
-  await userEvent.click(field.getByRole("radio", { name: "Page" }));
+  form.setValue("fields.cta", { type: "page", leaf, text: "More" });
+  const dialog = await edit();
+  const suffix = dialog.getByRole("textbox", { name: "Page anchor or query (optional)" });
+  await userEvent.type(suffix, " ?view=all#intro ");
+  await userEvent.click(dialog.getByRole("checkbox", { name: "Open in a new tab" }));
+  await userEvent.click(dialog.getByRole("radio", { name: "URL" }));
+  await userEvent.type(dialog.getByRole("textbox", { name: "URL" }), "#other");
+  // Nothing changes before "Apply".
+  expect(form.getValue("fields.cta")).toEqual({ type: "page", leaf, text: "More" });
+  await userEvent.click(dialog.getByRole("radio", { name: "Page" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Apply" }));
   expect(form.getValue("fields.cta")).toEqual({
     type: "page",
     leaf,
@@ -705,7 +726,7 @@ test("AC-AFORM-49 Image inserts the picked asset as an image node that shows its
 
   await userEvent.click(within(toolbar).getByRole("button", { name: "Image" }));
   const cancelled = await screen.findByRole("dialog", { name: pickerName });
-  await within(cancelled).findByRole("option", { name: "team-ada.jpg" });
+  await within(cancelled).findByRole("option", { name: /^team-ada\.jpg/ });
   await userEvent.click(within(cancelled).getByRole("button", { name: "Cancel" }));
   await waitFor(() => {
     expect(screen.queryByRole("dialog", { name: pickerName })).toBeNull();
@@ -718,7 +739,7 @@ test("AC-AFORM-49 Image inserts the picked asset as an image node that shows its
 
   await userEvent.click(within(toolbar).getByRole("button", { name: "Image" }));
   const picker = await screen.findByRole("dialog", { name: pickerName });
-  await userEvent.click(await within(picker).findByRole("option", { name: "team-ada.jpg" }));
+  await userEvent.click(await within(picker).findByRole("option", { name: /^team-ada\.jpg/ }));
   await userEvent.click(within(picker).getByRole("button", { name: "Choose" }));
   await waitFor(() => {
     expect(area.querySelector(`figure[data-oxleaf-image="${asset}"] img`)).not.toBeNull();
@@ -928,10 +949,6 @@ test("each allowed feature has a control, including every configured heading and
     ["Underline", "u"],
     ["Strikethrough", "s"],
     ["Inline code", "code"],
-    ["Heading 1", "h1"],
-    ["Heading 4", "h4"],
-    ["Heading 5", "h5"],
-    ["Heading 6", "h6"],
   ] as const) {
     select(editor, "Welcome");
     const button = toolbar.getByRole("button", { name });
@@ -940,7 +957,25 @@ test("each allowed feature has a control, including every configured heading and
     expect(button.getAttribute("aria-pressed")).toBe("true");
     await userEvent.click(button);
   }
-  expect(toolbar.queryByRole("button", { name: "Heading 2" })).toBeNull();
+  const style = toolbar.getByRole("combobox", { name: /^Text style/ });
+  for (const [name, tag] of [
+    ["Heading 1", "h1"],
+    ["Heading 4", "h4"],
+    ["Heading 5", "h5"],
+    ["Heading 6", "h6"],
+    ["Paragraph", "p"],
+  ] as const) {
+    select(editor, "Welcome");
+    await userEvent.click(style);
+    expect(screen.queryByRole("option", { name: "Heading 2" })).toBeNull();
+    await userEvent.click(await screen.findByRole("option", { name }));
+    expect(area.querySelector(tag)?.textContent).toContain("Welcome");
+    expect(style.textContent).toBe(name);
+    // A choice goes back to the text.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(area);
+    });
+  }
   editor.commands.focus("end");
   await userEvent.click(toolbar.getByRole("button", { name: "Line break" }));
   expect(
@@ -950,6 +985,84 @@ test("each allowed feature has a control, including every configured heading and
   ).toBe(true);
   await userEvent.click(toolbar.getByRole("button", { name: "Horizontal rule" }));
   expect(area.querySelector("hr")).not.toBeNull();
+  form.destroy();
+});
+
+/** Opens the "Link" dialog of the body and returns it. */
+async function openLink(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: "Link" }));
+  return within(await screen.findByRole("dialog", { name }));
+}
+
+/** The inline content of the body's first paragraph. */
+async function firstParagraph(form: LeafForm): Promise<unknown> {
+  await frame();
+  await frame();
+  return (form.getValue("fields.body") as { content: { content: unknown }[] }).content[0]?.content;
+}
+
+test("the text of a link can be changed in its dialog, keeps its formatting, and the link can be removed", async () => {
+  const form = formOn("leaf.helloOxleaf@demo-en");
+  renderForm(form);
+  const editor = editorOf(await editable("Body"));
+  select(editor, "Welcome");
+  await userEvent.click(screen.getByRole("button", { name: "Bold" }));
+
+  const adding = await openLink("Add link");
+  expect(adding.getByRole("textbox", { name: "Link text" })).toHaveProperty("value", "Welcome");
+  await userEvent.click(adding.getByRole("radio", { name: "URL" }));
+  // Without a target there is nothing to apply, and the dialog says so.
+  await userEvent.click(adding.getByRole("button", { name: "Apply" }));
+  expect(adding.getByText(t("validation.required"))).toBeTruthy();
+  await userEvent.type(adding.getByRole("textbox", { name: "URL" }), "https://oxleaf.dev");
+  await userEvent.click(adding.getByRole("button", { name: "Apply" }));
+  const link = { type: "link", attrs: { type: "url", url: "https://oxleaf.dev", new_tab: false } };
+  expect(await firstParagraph(form)).toEqual([
+    { type: "text", text: "Welcome", marks: [link, { type: "bold" }] },
+    { type: "text", text: " to Oxleaf." },
+  ]);
+
+  // From a caret anywhere in the link the dialog is about all of it.
+  editor.commands.setTextSelection(3);
+  const editing = await openLink("Edit link");
+  const text = editing.getByRole("textbox", { name: "Link text" });
+  expect(text).toHaveProperty("value", "Welcome");
+  await userEvent.clear(text);
+  await userEvent.type(text, "Hello and welcome");
+  await userEvent.click(editing.getByRole("button", { name: "Apply" }));
+  expect(await firstParagraph(form)).toEqual([
+    { type: "text", text: "Hello and welcome", marks: [link, { type: "bold" }] },
+    { type: "text", text: " to Oxleaf." },
+  ]);
+
+  editor.commands.setTextSelection(3);
+  await userEvent.click((await openLink("Edit link")).getByRole("button", { name: "Remove link" }));
+  expect(await firstParagraph(form)).toEqual([
+    { type: "text", text: "Hello and welcome", marks: [{ type: "bold" }] },
+    { type: "text", text: " to Oxleaf." },
+  ]);
+  form.destroy();
+});
+
+test("a link added with nothing selected is called after what it leads to, and Cancel adds none", async () => {
+  const form = formOn("leaf.helloOxleaf@demo-en");
+  renderForm(form);
+  await focusEnd(await editable("Body"));
+  await userEvent.click((await openLink("Add link")).getByRole("button", { name: "Cancel" }));
+  await frame();
+  expect(form.dirty).toBe(false);
+
+  const adding = await openLink("Add link");
+  await userEvent.click(adding.getByRole("radio", { name: "URL" }));
+  await userEvent.type(adding.getByRole("textbox", { name: "URL" }), "#intro{Enter}");
+  expect(await firstParagraph(form)).toEqual([
+    { type: "text", text: "Welcome to Oxleaf." },
+    {
+      type: "text",
+      text: "#intro",
+      marks: [{ type: "link", attrs: { type: "url", url: "#intro", new_tab: false } }],
+    },
+  ]);
   form.destroy();
 });
 
@@ -1024,9 +1137,9 @@ test("AC-AFORM-54 Video inserts a video that the button edits again, and a cance
     "button",
     { name: "Video" },
   );
-  const open = async () => {
+  const open = async (name = "Insert video") => {
     await userEvent.click(button);
-    return within(await screen.findByRole("dialog", { name: "Video" }));
+    return within(await screen.findByRole("dialog", { name }));
   };
   const videos = () => {
     const doc = form.getValue("fields.body") as { content: { type: string; attrs?: unknown }[] };
@@ -1059,7 +1172,7 @@ test("AC-AFORM-54 Video inserts a video that the button edits again, and a cance
   });
   await frame();
   expect(button.getAttribute("aria-pressed")).toBe("true");
-  const editing = await open();
+  const editing = await open("Edit video");
   await userEvent.type(editing.getByRole("textbox", { name: "Caption (optional)" }), "On stage");
   await userEvent.click(editing.getByRole("button", { name: "Apply" }));
   await waitFor(() => {

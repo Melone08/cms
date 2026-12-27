@@ -154,7 +154,7 @@ export function FolderTree({
     return (
       <div
         className={clsx(
-          "flex h-8 items-center gap-1 rounded-md pr-1 hover:bg-surface-sunken",
+          "flex h-8 items-center gap-1 rounded-md pr-1 hover:bg-surface-sunken max-md:h-11",
           node.selected === true ? "bg-accent-subtle font-medium" : "",
           dropTarget === node.id ? "ring-2 ring-accent" : "",
         )}

@@ -27,7 +27,9 @@ function settled(page: Page): Promise<void> {
 function optionNames(dialog: Locator): Promise<(string | null)[]> {
   return dialog
     .getByRole("option")
-    .evaluateAll((options) => options.map((option) => option.getAttribute("aria-label")));
+    .evaluateAll((options) =>
+      options.map((option) => option.querySelector("[title]")?.textContent ?? null),
+    );
 }
 
 /** A valid PNG of 4 × 3 grey pixels. */
@@ -65,7 +67,7 @@ async function openHeroPicker(page: Page): Promise<Locator> {
 
 /** Moves focus with the arrow keys from the search field to the option `name`. */
 async function arrowTo(page: Page, dialog: Locator, name: string): Promise<void> {
-  const target = dialog.getByRole("option", { name, exact: true });
+  const target = dialog.getByRole("option", { name });
   await page.keyboard.press("ArrowDown");
   for (let step = 0; step < 10; step += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
@@ -96,9 +98,8 @@ test("AC-APICK-02 an images-only field's picker lists the images, with the type 
   expect([...(await optionNames(dialog))].sort()).toEqual(
     ["ada.jpg", "hero-mountains.jpg", "office.png", "unused-banner.webp"].sort(),
   );
-  const type = dialog.getByRole("combobox", { name: "Type" });
-  await expect(type).toBeDisabled();
-  await expect(type).toHaveText(/Images/);
+  await expect(dialog.getByText("Images only")).toBeVisible();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
 });
 
 test("AC-APICK-03 an asset chosen with the keyboard replaces the field's asset", async ({
@@ -156,7 +157,7 @@ test("AC-APICK-05 a gallery takes several images in one picker session, in that 
   const gallery = page.getByRole("group", { name: "Images", exact: true });
   await expect(gallery.getByText("0 of 6", { exact: true })).toBeVisible();
   await gallery.getByRole("button", { name: "Add images" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose images" });
+  const dialog = page.getByRole("dialog", { name: "Add images" });
   await expect(dialog.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
   await dialog.getByRole("option", { name: "hero-mountains.jpg" }).click();
   await dialog.getByRole("option", { name: "ada.jpg" }).click();
@@ -180,7 +181,7 @@ test("AC-APICK-06 a gallery image is reordered with the keyboard", async ({ page
   await page.keyboard.press("Enter");
   const gallery = page.getByRole("group", { name: "Images", exact: true });
   await gallery.getByRole("button", { name: "Add images" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose images" });
+  const dialog = page.getByRole("dialog", { name: "Add images" });
   await dialog.getByRole("option", { name: "hero-mountains.jpg" }).click();
   await dialog.getByRole("option", { name: "ada.jpg" }).click();
   await dialog.getByRole("button", { name: "Add 2" }).click();
@@ -219,10 +220,12 @@ test("AC-APICK-06 a gallery image is reordered with the keyboard", async ({ page
 test("AC-APICK-07 a file uploaded in the picker is selected when done", async ({ page }) => {
   await loginAs(page, "ada");
   const dialog = await openHeroPicker(page);
-  await dialog
+  await dialog.getByRole("button", { name: "Folder: All assets" }).click();
+  await page
     .getByRole("tree", { name: "Folders" })
     .getByRole("treeitem", { name: "images", exact: true })
     .click();
+  await expect(dialog.getByRole("button", { name: "Folder: images" })).toBeVisible();
   await expect(dialog.getByRole("option", { name: "ada.jpg" })).toHaveCount(0);
 
   const chooser = page.waitForEvent("filechooser");

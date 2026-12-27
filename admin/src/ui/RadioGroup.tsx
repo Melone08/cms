@@ -14,7 +14,8 @@ export interface RadioOption<V extends string> {
 
 /**
  * A labelled group of radio buttons; the group's accessible name is `label`. `segmented` draws the
- * options as one segmented control with the label hidden (the command palette's scope).
+ * options as one segmented control with the label hidden (the command palette's scope); `wide` lets
+ * it fill its column.
  */
 export function RadioGroup<V extends string>({
   label,
@@ -23,6 +24,7 @@ export function RadioGroup<V extends string>({
   onValueChange,
   disabled,
   variant = "default",
+  wide = false,
 }: {
   label: string;
   value: V;
@@ -30,11 +32,14 @@ export function RadioGroup<V extends string>({
   onValueChange: (value: V) => void;
   disabled?: boolean;
   variant?: "default" | "segmented";
+  wide?: boolean;
 }) {
   const labelId = useId();
   const segmented = variant === "segmented";
   return (
-    <div className={segmented ? "inline-flex shrink-0" : "flex flex-col gap-[7px]"}>
+    <div
+      className={segmented ? (wide ? "flex" : "inline-flex shrink-0") : "flex flex-col gap-[7px]"}
+    >
       <span id={labelId} className={segmented ? "sr-only" : "text-base font-medium text-text"}>
         {label}
       </span>
@@ -48,7 +53,7 @@ export function RadioGroup<V extends string>({
         }}
         className={
           segmented
-            ? "inline-flex gap-px rounded-md bg-surface-sunken p-[3px]"
+            ? clsx("inline-flex gap-px rounded-md bg-surface-sunken p-[3px]", wide && "w-full")
             : "flex flex-wrap gap-4"
         }
       >

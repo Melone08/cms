@@ -1,5 +1,6 @@
 import { Search } from "lucide-react";
 import type { InputHTMLAttributes, Ref } from "react";
+import { clsx } from "clsx";
 import { FIELD } from "./field";
 import { Icon } from "./Icon";
 
@@ -9,12 +10,15 @@ export function SearchInput({
   ref,
   placeholder,
   wide = false,
+  tall = false,
   ...rest
 }: {
   label: string;
   ref?: Ref<HTMLInputElement>;
   /** Takes the room that is left in its row, as in the toolbar of a phone. */
   wide?: boolean;
+  /** At the height of a form's inputs instead of a toolbar's. */
+  tall?: boolean;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "aria-label">) {
   return (
     <span className={`relative inline-flex items-center ${wide ? "min-w-0 flex-1" : ""}`}>
@@ -26,7 +30,7 @@ export function SearchInput({
         type="search"
         aria-label={label}
         placeholder={placeholder ?? label}
-        className={`${FIELD} h-control pl-9 ${wide ? "w-full" : "w-70"}`}
+        className={clsx(FIELD, "pl-9", tall ? "h-field" : "h-control", wide ? "w-full" : "w-70")}
         {...rest}
       />
     </span>

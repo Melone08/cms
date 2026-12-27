@@ -23,6 +23,10 @@ export const InsideItemContext = createContext(false);
 const SMALL =
   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-base font-medium max-md:h-control [&>svg]:size-3.5";
 
+/** The look of a button for something that is not there yet: a dashed row as wide as the field. */
+export const DASHED =
+  "flex h-field min-w-0 flex-1 items-center justify-center gap-2 rounded-md border border-dashed border-border-strong text-base font-medium text-body hover:bg-surface-subtle hover:text-text aria-invalid:border-danger aria-disabled:border-border-raised aria-disabled:bg-surface-sunken aria-disabled:text-muted";
+
 /** "Collapse all" while an item is open, and "Expand all" once every one is closed. */
 export function ToggleAll({
   collapsed,
@@ -89,7 +93,7 @@ export function AddItemButton({
       className={
         inside
           ? clsx(SMALL, "text-accent hover:text-accent-hover aria-disabled:text-muted")
-          : "flex h-field min-w-0 flex-1 items-center justify-center gap-2 rounded-md border border-dashed border-border-strong text-base font-medium text-body hover:bg-surface-subtle hover:text-text aria-disabled:border-border-raised aria-disabled:bg-surface-sunken aria-disabled:text-muted"
+          : DASHED
       }
     >
       {inside ? null : <Icon icon={Plus} name="plus" />}

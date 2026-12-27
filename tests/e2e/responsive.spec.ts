@@ -337,6 +337,70 @@ test.describe("the editor on a phone", () => {
     });
   }
 
+  for (const width of [390, 320]) {
+    test(`AC-RESP-14 at ${String(width)} px the fields and their pickers fit a phone`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await loginAs(page, "ada");
+      await page.goto(HELLO);
+      await expect(heading(page)).toHaveText("Hello Oxleaf");
+      const fits = async () => {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+      };
+      await fits();
+
+      // The toolbar is one row; what it has no room for is in its menu.
+      const toolbar = page.getByRole("toolbar", { name: "Formatting for Body" });
+      await expect(toolbar.getByRole("button", { name: "More formatting" })).toBeVisible();
+      const buttons = await toolbar.getByRole("button").all();
+      const tops = await Promise.all(
+        buttons.map(async (button) => (await button.boundingBox())?.y),
+      );
+      expect(new Set(tops).size).toBe(1);
+      const body = page.getByRole("textbox", { name: "Body" });
+      await body.getByText("Welcome to Oxleaf.").click();
+      await toolbar.getByRole("button", { name: "More formatting" }).click();
+      await expect(page.getByRole("menuitemcheckbox", { name: "Paragraph" })).toBeChecked();
+      await page.getByRole("menuitemcheckbox", { name: "Heading 2" }).click();
+      await expect(body.getByRole("heading", { level: 2 })).toHaveText("Welcome to Oxleaf.");
+      await expect(body).toBeFocused();
+
+      // "Replace" is in the menu of the image; the picker is a sheet across the screen.
+      const hero = page.getByRole("group", { name: "Hero image", exact: true });
+      const actions = hero.getByRole("button", { name: "Actions for hero-mountains.jpg" });
+      await actions.click();
+      await page.getByRole("menuitem", { name: "Replace" }).click();
+      const picker = page.getByRole("dialog", { name: "Choose hero image" });
+      await expect(picker.getByRole("option", { name: "office.png" })).toBeVisible();
+      const box = await picker.boundingBox();
+      expect([box?.x, box?.width, (box?.y ?? 0) + (box?.height ?? 0)]).toEqual([0, width, 844]);
+      await expect(picker.getByRole("button", { name: "Choose", exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expectNoSeriousA11yViolations(page);
+      await picker.getByRole("button", { name: "Cancel" }).click();
+      await expect(actions).toBeFocused();
+
+      // A link's type is a select there, and its dialog a sheet.
+      const cta = page.getByRole("group", { name: "Call to action link" });
+      await cta.getByRole("button", { name: "Add link" }).click();
+      const link = page.getByRole("dialog", { name: "Add link" });
+      await link.getByRole("combobox", { name: "Link type" }).click();
+      await page.getByRole("option", { name: "URL" }).click();
+      await link
+        .getByRole("textbox", { name: "URL" })
+        .fill("https://example.com/a/rather/long/path");
+      await expectNoSeriousA11yViolations(page);
+      await link.getByRole("button", { name: "Apply" }).click();
+      await expect(cta.getByRole("button", { name: "Edit link" })).toBeFocused();
+      await expect(cta).toContainText("https://example.com/a/rather/long/path");
+      await fits();
+    });
+  }
+
   test("AC-RESP-12 a reader keeps Preview and Details, and has no Save", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 792 });
     await loginAs(page, "tess");

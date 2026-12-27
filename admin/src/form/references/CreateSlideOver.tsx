@@ -76,8 +76,9 @@ export function CreateSlideOver({
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}
-      title={t("leaf.create.title", { type: pickLabel(type.label, language) })}
+      title={t("relation.createNew", { type: pickLabel(type.label, language) })}
       variant="sheet"
+      closeButton
       initialFocus={() => document.getElementById(controlId([{ field: type.title }], ID_PREFIX))}
       onKeyDown={onKeyDown}
     >
@@ -180,6 +181,23 @@ function SlideOverForm({
   );
   const title = useFormState(form, () => form.values.fields[type.title]);
   const place = schema === null ? null : siteOf(schema, site);
+  // The path the new leaf gets starts with that of the leaf it is created under.
+  const [parentPath, setParentPath] = useState<string | null>(parent === null ? "" : null);
+  useEffect(() => {
+    if (parent === null || !type.routable) return undefined;
+    let alive = true;
+    data
+      .read("ref_summaries", { site, leaves: [parent], assets: [] })
+      .then((answer) => {
+        const path = answer.leaves[parent]?.path;
+        if (alive && typeof path === "string") setParentPath(path);
+      })
+      // Without it the slug shows no path.
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [data, parent, site, type.routable]);
 
   const createAndSelect = async () => {
     if (!(await form.saveNow())) return;
@@ -211,7 +229,7 @@ function SlideOverForm({
   });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-5">
       <LeafFormView
         form={form}
         title={typeof title === "string" && title !== "" ? title : t("common.untitled")}
@@ -220,10 +238,15 @@ function SlideOverForm({
         groupName={place?.group.name ?? ""}
         leaf={null}
         idPrefix={ID_PREFIX}
+        afterTitle={
+          type.routable ? (
+            <SlugField form={form} parentPath={parentPath} disabled={false} idPrefix={ID_PREFIX} />
+          ) : null
+        }
       />
-      {type.routable ? (
-        <SlugField form={form} parentPath={null} disabled={false} idPrefix={ID_PREFIX} />
-      ) : null}
+      <p className="text-sm text-muted">
+        {t("relation.createDraft", { type: typeLabel, site: place?.site.name ?? site })}
+      </p>
       <DialogActions>
         <Button onClick={onCancel}>{t("common.cancel")}</Button>
         <Button

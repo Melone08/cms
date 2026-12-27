@@ -1,7 +1,7 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { clsx } from "clsx";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
-import { Fragment, useId, type ReactNode } from "react";
+import { Fragment, useId, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./Icon";
 
 export interface MenuItem {
@@ -17,6 +17,8 @@ export interface MenuItem {
   children?: readonly MenuItem[];
   /** The item destroys or takes something away: its text is `danger` (admin-visual.md 5). */
   danger?: boolean;
+  /** The item turns something on or off, or is one of a few states; it shows a check while on. */
+  checked?: boolean;
   /** The item starts a group: a rule divides it from the item above. */
   startsGroup?: boolean;
 }
@@ -43,38 +45,59 @@ function SheetTitle({ children }: { children: string }) {
   );
 }
 
+function ItemText({ item, descriptionId }: { item: MenuItem; descriptionId: string | undefined }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      {item.icon === undefined ? null : (
+        <span className={item.danger === true ? undefined : "text-muted"}>
+          <Icon icon={item.icon} name="item" />
+        </span>
+      )}
+      <span className="flex flex-col">
+        {item.label}
+        {descriptionId === undefined ? null : (
+          <span id={descriptionId} aria-hidden="true" className="text-sm">
+            {item.description}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
 function Items({ items }: { items: readonly MenuItem[] }) {
   const baseId = useId();
+  const descriptionId = (item: MenuItem, index: number) =>
+    item.description === undefined ? undefined : `${baseId}-${String(index)}`;
   return items.map((item, index) => (
     <Fragment key={item.label}>
       {item.startsGroup === true ? (
         <Base.Separator className="mx-[5px] my-px h-px bg-border-default max-md:my-1.5" />
       ) : null}
       {item.children === undefined ? (
-        <Base.Item
-          disabled={item.disabled}
-          onClick={item.onSelect}
-          aria-describedby={
-            item.description === undefined ? undefined : `${baseId}-${String(index)}`
-          }
-          className={clsx(ITEM, item.danger === true && "text-danger data-disabled:text-muted")}
-        >
-          <span className="flex items-center gap-2.5">
-            {item.icon === undefined ? null : (
-              <span className={item.danger === true ? undefined : "text-muted"}>
-                <Icon icon={item.icon} name="item" />
-              </span>
-            )}
-            <span className="flex flex-col">
-              {item.label}
-              {item.description === undefined ? null : (
-                <span id={`${baseId}-${String(index)}`} aria-hidden="true" className="text-sm">
-                  {item.description}
-                </span>
-              )}
-            </span>
-          </span>
-        </Base.Item>
+        item.checked === undefined ? (
+          <Base.Item
+            disabled={item.disabled}
+            onClick={item.onSelect}
+            aria-describedby={descriptionId(item, index)}
+            className={clsx(ITEM, item.danger === true && "text-danger data-disabled:text-muted")}
+          >
+            <ItemText item={item} descriptionId={descriptionId(item, index)} />
+          </Base.Item>
+        ) : (
+          <Base.CheckboxItem
+            checked={item.checked}
+            closeOnClick
+            disabled={item.disabled}
+            onClick={item.onSelect}
+            className={ITEM}
+          >
+            <ItemText item={item} descriptionId={undefined} />
+            <Base.CheckboxItemIndicator className="text-accent">
+              <Icon icon={Check} name="check" />
+            </Base.CheckboxItemIndicator>
+          </Base.CheckboxItem>
+        )
       ) : (
         <Base.SubmenuRoot>
           <Base.SubmenuTrigger disabled={item.disabled} className={ITEM}>
@@ -113,6 +136,7 @@ export function Menu({
   open,
   onOpenChange,
   triggerClassName,
+  triggerRender,
   triggerTabIndex,
   finalFocus,
   align = "end",
@@ -127,6 +151,8 @@ export function Menu({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
+  /** The button of a toolbar, for a menu among its controls. */
+  triggerRender?: ReactElement;
   triggerTabIndex?: number;
   /** Where focus goes when the menu closes; the trigger when it returns `true` or is absent. */
   finalFocus?: () => HTMLElement | boolean | null;
@@ -147,6 +173,7 @@ export function Menu({
     >
       <Base.Trigger
         id={triggerId}
+        {...(triggerRender === undefined ? {} : { render: triggerRender })}
         aria-label={label}
         tabIndex={triggerTabIndex}
         className={triggerClassName ?? TRIGGER}

@@ -90,7 +90,7 @@ test("AC-REL-04 Create new creates the leaf in a slide-over and selects it", asy
   await field(page, "Category").getByRole("button", { name: "Change" }).click();
 
   await page.getByRole("button", { name: "Create new category" }).click();
-  const slideOver = page.getByRole("dialog", { name: "Add category" });
+  const slideOver = page.getByRole("dialog", { name: "Create new category" });
   await slideOver.getByRole("textbox", { name: "Title" }).fill("Design");
   await slideOver.getByRole("button", { name: "Create and select" }).click();
 
@@ -109,7 +109,7 @@ test("AC-REL-05 a multiple relation adds several leaves up to its maximum", asyn
   await expect(related.getByText("1 of 3", { exact: true })).toBeVisible();
 
   await related.getByRole("button", { name: "Add article" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose article" });
+  const dialog = page.getByRole("dialog", { name: "Add articles" });
   await dialog.getByRole("searchbox", { name: "Search" }).fill("generated");
   await dialog.getByRole("option", { name: "Generated article 01" }).click();
   await dialog.getByRole("option", { name: "Generated article 02" }).click();
@@ -127,7 +127,7 @@ test("AC-REL-06 the picker marks the leaf being edited", async ({ page }) => {
   await openEditor(page, HELLO, "Hello Oxleaf");
 
   await field(page, "Related articles").getByRole("button", { name: "Add article" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose article" });
+  const dialog = page.getByRole("dialog", { name: "Add articles" });
   await dialog.getByRole("searchbox", { name: "Search" }).fill("hello");
 
   const self = dialog.getByRole("option", { name: "Hello Oxleaf" });
@@ -143,10 +143,10 @@ test("AC-REL-07 a leaf not enabled on the site is added with a warning", async (
   await expect.poll(() => rowTitles(related)).toEqual(["Winteractie"]);
 
   await related.getByRole("button", { name: "Add article" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose article" });
+  const dialog = page.getByRole("dialog", { name: "Add articles" });
   await dialog.getByRole("searchbox", { name: "Search" }).fill("release");
   const option = dialog.getByRole("option", { name: "Release notes 0.1" });
-  await expect(option).toContainText("—");
+  await expect(option).toContainText("Not enabled on Nederlands");
   await option.click();
   await dialog.getByRole("button", { name: "Add 1" }).click();
 
@@ -163,7 +163,7 @@ test("AC-REL-08 the rows of a multiple relation are reordered with the keyboard"
   await openEditor(page, HELLO, "Hello Oxleaf");
   const related = field(page, "Related articles");
   await related.getByRole("button", { name: "Add article" }).click();
-  const dialog = page.getByRole("dialog", { name: "Choose article" });
+  const dialog = page.getByRole("dialog", { name: "Add articles" });
   await dialog.getByRole("searchbox", { name: "Search" }).fill("generated article 01");
   await dialog.getByRole("option", { name: "Generated article 01" }).click();
   await dialog.getByRole("button", { name: "Add 1" }).click();
@@ -204,7 +204,7 @@ test("AC-GUARD-07 Escape on a changed slide-over asks to discard, and Keep editi
   await openEditor(page, HELLO, "Hello Oxleaf");
   await field(page, "Category").getByRole("button", { name: "Change" }).click();
   await page.getByRole("button", { name: "Create new category" }).click();
-  const slideOver = page.getByRole("dialog", { name: "Add category" });
+  const slideOver = page.getByRole("dialog", { name: "Create new category" });
   const title = slideOver.getByRole("textbox", { name: "Title" });
   await title.fill("Design");
 
@@ -218,28 +218,41 @@ test("AC-GUARD-07 Escape on a changed slide-over asks to discard, and Keep editi
   await expect(title).toHaveValue("Design");
 });
 
-test("AC-LINK-01 a page link shows its type and the linked page", async ({ page }) => {
+/** The "Link" field of the "Call to action" block of About us. */
+function ctaLink(page: Page): Locator {
+  return page
+    .getByRole("group", { name: "Call to action: Contact us" })
+    .getByRole("group", { name: "Link", exact: true });
+}
+
+/** Opens that link in its dialog. */
+async function editLink(page: Page): Promise<Locator> {
+  await ctaLink(page).getByRole("button", { name: "Edit link" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit link" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("AC-LINK-01 a page link shows the linked page, and its dialog the type", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
 
-  const link = page
-    .getByRole("group", { name: "Call to action: Contact us" })
-    .getByRole("group", { name: "Link", exact: true });
-  await expect(link.getByRole("radio", { name: "Page" })).toBeChecked();
-  await expect(link.getByText("Contact", { exact: true })).toBeVisible();
-  await expect(link.getByText("/contact")).toBeVisible();
+  await expect(ctaLink(page).getByText("Contact", { exact: true })).toBeVisible();
+  await expect(ctaLink(page).getByText("/contact")).toBeVisible();
+  const dialog = await editLink(page);
+  await expect(dialog.getByRole("radio", { name: "Page" })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Change Contact" })).toBeFocused();
+  await expect(dialog.getByText("/contact")).toBeVisible();
 });
 
 test("AC-LINK-02 a URL link accepts http, https and same-page anchors", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  const link = page
-    .getByRole("group", { name: "Call to action: Contact us" })
-    .getByRole("group", { name: "Link", exact: true });
+  const dialog = await editLink(page);
 
-  await link.getByRole("radio", { name: "URL" }).click();
-  const url = link.getByRole("textbox", { name: "URL" });
-  const problem = link.getByText(
+  await dialog.getByRole("radio", { name: "URL" }).click();
+  const url = dialog.getByRole("textbox", { name: "URL" });
+  const problem = dialog.getByText(
     "Enter a full URL starting with http:// or https://, or an anchor such as #intro.",
   );
   await url.fill("ftp://example.com");
@@ -247,49 +260,70 @@ test("AC-LINK-02 a URL link accepts http, https and same-page anchors", async ({
   await expect(problem).toBeVisible();
   await url.fill("/rss.xml");
   await expect(problem).toBeVisible();
+  // A link with a problem is not applied.
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(dialog).toBeVisible();
   await url.fill("#intro");
   await expect(problem).toHaveCount(0);
   await url.fill("https://example.com");
   await expect(problem).toHaveCount(0);
+  await url.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(ctaLink(page)).toContainText("https://example.com");
 });
 
 test("AC-LINK-03 a phone link accepts digits, spaces and + - ( )", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  const link = page
-    .getByRole("group", { name: "Call to action: Contact us" })
-    .getByRole("group", { name: "Link", exact: true });
+  const dialog = await editLink(page);
 
-  await link.getByRole("radio", { name: "Phone" }).click();
-  const phone = link.getByRole("textbox", { name: "Phone number" });
+  await dialog.getByRole("radio", { name: "Phone" }).click();
+  const phone = dialog.getByRole("textbox", { name: "Phone number" });
   await phone.fill("12ab");
   await phone.press("Tab");
-  await expect(link.getByText("Enter a valid phone number.")).toBeVisible();
+  await expect(dialog.getByText("Enter a valid phone number.")).toBeVisible();
   await phone.fill("+31 20 123 4567");
-  await expect(link.getByText("Enter a valid phone number.")).toHaveCount(0);
+  await expect(dialog.getByText("Enter a valid phone number.")).toHaveCount(0);
 });
 
 test("AC-LINK-04 only the selected link type is stored", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  const link = () =>
-    page
-      .getByRole("group", { name: "Call to action: Contact us" })
-      .getByRole("group", { name: "Link", exact: true });
 
-  await link().getByRole("radio", { name: "Email" }).click();
-  await link().getByRole("textbox", { name: "Email address" }).fill("hi@example.com");
-  await link().getByRole("radio", { name: "Page" }).click();
+  const dialog = await editLink(page);
+  await dialog.getByRole("radio", { name: "Email" }).click();
+  await dialog.getByRole("textbox", { name: "Email address" }).fill("hi@example.com");
+  await dialog.getByRole("radio", { name: "Page" }).click();
+  await dialog.getByRole("textbox", { name: "Link text" }).fill("Write to us");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(ctaLink(page).getByText("Write to us", { exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+S");
-  await expect(
-    page.getByRole("status").filter({ hasText: /No changes to save|Changes saved/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
   await page.reload();
 
-  await expect(link().getByRole("radio", { name: "Page" })).toBeChecked();
-  await expect(link().getByText("Contact", { exact: true })).toBeVisible();
-  await link().getByRole("radio", { name: "Email" }).click();
-  await expect(link().getByRole("textbox", { name: "Email address" })).toHaveValue("");
+  await expect(ctaLink(page).getByText("Contact /contact")).toBeVisible();
+  const again = await editLink(page);
+  await expect(again.getByRole("radio", { name: "Page" })).toBeChecked();
+  await again.getByRole("radio", { name: "Email" }).click();
+  await expect(again.getByRole("textbox", { name: "Email address" })).toHaveValue("");
+});
+
+test("AC-LINK-05 Cancel keeps a link and Remove link empties the field", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openEditor(page, ABOUT, "About us");
+  const link = ctaLink(page);
+
+  const dialog = await editLink(page);
+  await dialog.getByRole("radio", { name: "URL" }).click();
+  await dialog.getByRole("textbox", { name: "URL" }).fill("https://example.com");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(link.getByText("Contact", { exact: true })).toBeVisible();
+  await expect(link.getByRole("button", { name: "Edit link" })).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Unsaved changes" })).toHaveCount(0);
+
+  await (await editLink(page)).getByRole("button", { name: "Remove link" }).click();
+  await expect(link.getByRole("button", { name: "Add link" })).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Unsaved changes" })).toBeVisible();
 });
 
 test("AC-REL-01 a single relation shows its leaf with path and status, Change and Remove", async ({

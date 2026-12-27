@@ -12,16 +12,18 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { ChevronRight, GripVertical, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { useData } from "../data/context";
 import { contentTypeOf, siteOf, type SchemaDescription } from "../data/schema";
 import { useSessionStore } from "../data/session";
 import { SortableItem, useReorderAnnouncements } from "../form/blocks/sortable";
 import { pickLabel, t, useLanguage } from "../i18n";
-import { Button } from "../ui/Button";
+import { RAIL, useMediaQuery } from "../lib/media";
+import { Button, buttonClass } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Link } from "../ui/Link";
+import { Menu } from "../ui/Menu";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { useToasts } from "../ui/Toast";
 import { runAction } from "./actions";
@@ -63,6 +65,7 @@ export function OwnedChildren({
   const toasts = useToasts();
   const language = useLanguage();
   const [saving, setSaving] = useState(false);
+  const wide = useMediaQuery(RAIL);
   const group = siteOf(schema, site)?.group;
   const sharedOrder =
     group !== undefined && group.sites.length > 1 && items.some((item) => item.can_reorder);
@@ -101,26 +104,32 @@ export function OwnedChildren({
     }
   };
 
+  const create = (type: string) => {
+    void router.navigate(`/admin/sites/${site}/leaves/new?type=${type}&parent=${parent}`);
+  };
+  const buttons = add.map((type) => (
+    <Button
+      key={type}
+      className="max-md:w-full"
+      onClick={() => {
+        create(type);
+      }}
+    >
+      <Icon icon={Plus} name="plus" />
+      {t("leaf.create.title", { type: typeLabel(type) })}
+    </Button>
+  ));
+
   return (
     <section
       aria-labelledby={heading}
-      className="mt-8 flex flex-col gap-3 border-t border-border-default pt-5"
+      className="mt-6 flex flex-col gap-3 border-t border-border-default pt-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <h2 id={heading} className="mr-auto text-lg font-semibold text-text">
           {t("leaf.children")}
         </h2>
-        {add.map((type) => (
-          <Button
-            key={type}
-            onClick={() => {
-              void router.navigate(`/admin/sites/${site}/leaves/new?type=${type}&parent=${parent}`);
-            }}
-          >
-            <Icon icon={Plus} name="plus" />
-            {t("leaf.create.title", { type: typeLabel(type) })}
-          </Button>
-        ))}
+        {wide ? buttons : null}
       </div>
       {sharedOrder ? (
         <p className="text-sm text-muted">{t("leaf.childrenOrder", { group: group.name })}</p>
@@ -135,14 +144,18 @@ export function OwnedChildren({
           onDragEnd={(event) => void reorder(event)}
         >
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ol aria-labelledby={heading} aria-busy={saving} className="flex flex-col gap-2">
+            <ol
+              aria-labelledby={heading}
+              aria-busy={saving}
+              className="flex flex-col border-t border-border-default"
+            >
               {items.map((child) => (
                 <SortableItem key={child.leaf} uid={child.leaf} disabled={!child.can_reorder}>
                   {({ nodeRef, style, handle }) => (
                     <li
                       ref={nodeRef}
                       style={style}
-                      className="relative flex items-center gap-2 rounded-md border border-border-default bg-surface px-2"
+                      className="relative flex items-center gap-2 border-b border-border-default bg-surface"
                     >
                       {handle === null ? null : (
                         <button
@@ -151,16 +164,16 @@ export function OwnedChildren({
                           {...handle.props}
                           aria-label={t("field.reorder", { label: titleOf(child) })}
                           aria-disabled={saving}
-                          className="inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted hover:bg-surface-sunken"
+                          className="inline-flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted hover:bg-surface-sunken max-md:h-11 max-md:w-7"
                         >
                           <Icon icon={GripVertical} name="grip-vertical" />
                         </button>
                       )}
                       <Link
                         to={`/admin/sites/${site}/leaves/${child.leaf}`}
-                        className="flex min-w-0 flex-1 items-center gap-3 px-1 py-2.5"
+                        className="flex min-h-[69px] min-w-0 flex-1 items-center gap-3 pr-1 text-body! hover:no-underline!"
                       >
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="truncate text-base font-medium text-text">
                             {titleOf(child)}
                           </span>
@@ -178,6 +191,28 @@ export function OwnedChildren({
             </ol>
           </SortableContext>
         </DndContext>
+      )}
+      {wide || add.length === 0 ? null : add.length === 1 ? (
+        buttons
+      ) : (
+        <Menu
+          label={t("leaf.childAdd")}
+          sheetTitle={t("leaf.childAdd")}
+          triggerClassName={buttonClass("secondary", "w-full")}
+          trigger={
+            <>
+              <Icon icon={Plus} name="plus" />
+              {t("leaf.childAdd")}
+              <Icon icon={ChevronDown} name="chevron-down" />
+            </>
+          }
+          items={add.map((type) => ({
+            label: t("leaf.create.title", { type: typeLabel(type) }),
+            onSelect: () => {
+              create(type);
+            },
+          }))}
+        />
       )}
     </section>
   );

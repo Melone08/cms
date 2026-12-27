@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { contentTypeOf, type SchemaDescription } from "../data/schema";
@@ -214,5 +214,97 @@ test("required asset and relation fields say so in their description before any 
   ).toBeNull();
   expect(within(optional).queryAllByRole("button", { description: /Required/ })).toHaveLength(0);
   expect(optional.textContent).not.toContain("Required");
+  form.destroy();
+});
+
+test("a multi-select shows its choices as chips, keeps the declared order and removes one", async () => {
+  const form = helloForm(uxSchema);
+  renderForm(form, uxSchema);
+  const tags = screen.getByRole("combobox", { name: "Tags" });
+  expect(tags.textContent).toBe("News");
+
+  // The list stays open while several are chosen.
+  await userEvent.click(tags);
+  await userEvent.click(await screen.findByRole("option", { name: "Guide" }));
+  await userEvent.click(screen.getByRole("option", { name: "Update" }));
+  expect(form.getValue("fields.tags")).toEqual(["news", "update", "guide"]);
+  await userEvent.keyboard("{Escape}");
+
+  await userEvent.click(screen.getByRole("button", { name: "Remove News" }));
+  expect(form.getValue("fields.tags")).toEqual(["update", "guide"]);
+  expect(document.activeElement).toBe(tags);
+  await userEvent.click(screen.getByRole("button", { name: "Remove Update" }));
+  await userEvent.click(screen.getByRole("button", { name: "Remove Guide" }));
+  expect(form.getValue("fields.tags")).toEqual([]);
+  expect(screen.getByText("Select tags")).toBeTruthy();
+  form.destroy();
+});
+
+test("the rows of a relation and of a gallery move and go away through their menu", async () => {
+  const schema = structuredClone(uxSchema);
+  const hero = contentTypeOf(schema, "article")?.fields.find(
+    (field) => field.handle === "hero_image",
+  );
+  if (hero === undefined) throw new Error("no article.hero_image");
+  Object.assign(hero.options, { multiple: true, max: 3 });
+  const form = helloForm(schema);
+  for (const [name, handle, add] of [
+    ["Related articles", "related", "Add article"],
+    ["Hero image", "hero_image", "Add hero image"],
+  ] as const) {
+    const [one, two, three] = [1, 2, 3].map(
+      (n) => `0000000${String(n)}-0000-4000-8000-00000000000${String(n)}`,
+    ) as [string, string, string];
+    const leaves = {
+      [one]: { title: "One" },
+      [two]: { title: "Two" },
+      [three]: { title: "Three" },
+    };
+    const assets = {
+      [one]: { filename: "One", kind: "image" },
+      [two]: { filename: "Two", kind: "image" },
+      [three]: { filename: "Three", kind: "image" },
+    };
+    form.addRefs(handle === "related" ? { leaves } : { assets });
+    form.setValue(`fields.${handle}`, [one, two, three]);
+    renderForm(form, schema);
+    const field = within(screen.getByRole("group", { name }));
+    const choose = async (row: string, item: string) => {
+      await userEvent.click(field.getByRole("button", { name: `Actions for ${row}` }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+
+    expect(field.getByText("3 of 3")).toBeTruthy();
+    expect(field.getByRole("button", { name: add }).getAttribute("aria-disabled")).toBe("true");
+    await choose("One", "Move down");
+    expect(form.getValue(`fields.${handle}`)).toEqual([two, one, three]);
+    await choose("Three", "Move up");
+    expect(form.getValue(`fields.${handle}`)).toEqual([two, three, one]);
+    await choose("Two", "Remove");
+    expect(form.getValue(`fields.${handle}`)).toEqual([three, one]);
+    expect(field.getByText("2 of 3")).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field.getByRole("button", { name: "Actions for Three" }));
+    });
+    cleanup();
+  }
+  form.destroy();
+});
+
+test("a relation and an image that are emptied keep the focus on their field", async () => {
+  const form = helloForm(uxSchema);
+  renderForm(form, uxSchema);
+  for (const [name, choose] of [
+    ["Category", "Choose category"],
+    ["Hero image", "Choose hero image"],
+  ] as const) {
+    const field = within(screen.getByRole("group", { name }));
+    await userEvent.click(field.getByRole("button", { name: /^Remove/ }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field.getByRole("button", { name: choose }));
+    });
+  }
+  expect(form.getValue("fields.category")).toBeNull();
+  expect(form.getValue("fields.hero_image")).toBeNull();
   form.destroy();
 });

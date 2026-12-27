@@ -1,9 +1,10 @@
 import { AlertDialog as Base } from "@base-ui/react/alert-dialog";
+import { clsx } from "clsx";
 import type { ReactNode, RefObject } from "react";
 import { X } from "lucide-react";
 import { t } from "../i18n";
 import { buttonClass } from "./Button";
-import { DIALOG_CLOSE } from "./Dialog";
+import { DIALOG_CLOSE, DIALOG_SHEET } from "./Dialog";
 import { DialogActions } from "./DialogActions";
 import { Icon } from "./Icon";
 
@@ -48,7 +49,10 @@ export function AlertDialog({
           data-modal=""
           {...(initialFocus === undefined ? {} : { initialFocus })}
           {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
-          className="fixed top-[45%] left-1/2 z-40 max-h-[85vh] w-full max-w-120 -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-border-default max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-w-none max-md:translate-none max-md:border-x-0 max-md:border-b-0 bg-surface-raised p-6 text-text shadow-modal"
+          className={clsx(
+            "fixed top-[45%] left-1/2 z-40 max-h-[85vh] w-full max-w-120 -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-border-default bg-surface-raised p-6 text-text shadow-modal",
+            DIALOG_SHEET,
+          )}
         >
           <Base.Title
             className={

@@ -381,7 +381,7 @@ test(
       .getByRole("button", { name: "Change" })
       .click();
     await page.getByRole("button", { name: "Create new category" }).click();
-    const slideOver = page.getByRole("dialog", { name: "Add category" });
+    const slideOver = page.getByRole("dialog", { name: "Create new category" });
     await expect(slideOver.getByRole("textbox", { name: "Title" })).toBeVisible();
     await scan(page, "the relation picker with its create slide-over");
   },

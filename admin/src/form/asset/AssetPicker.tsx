@@ -1,7 +1,8 @@
-// The asset picker: a dialog with the folder tree, a search, a type filter preset to what the field
+// The asset picker: a dialog with a search, a menu of folders, a type filter preset to what the field
 // accepts, the assets as a listbox, and an upload into the folder shown.
 
-import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { ChevronDown, Folder, TriangleAlert, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { hasCapability } from "../../app/access";
 import { afterReadFailure, readFailure } from "../../app/actions";
 import { AssetThumb } from "../../app/AssetThumb";
@@ -15,9 +16,14 @@ import { useSchema } from "../../data/schema";
 import { useSession, useSessionStore } from "../../data/session";
 import type { UploadedAsset } from "../../data/upload";
 import { t } from "../../i18n";
+import { formatDimensions, formatFileSize } from "../../i18n/format";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../../lib/timing";
 import { Button } from "../../ui/Button";
+import { CheckboxMark } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
+import { DialogActions } from "../../ui/DialogActions";
+import { Icon } from "../../ui/Icon";
+import { AnchoredPopover } from "../../ui/Popover";
 import { SearchInput } from "../../ui/SearchInput";
 import { Select, type SelectOption } from "../../ui/Select";
 
@@ -37,7 +43,7 @@ function hasFiles(event: DragEvent): boolean {
 export interface AssetPickerProps {
   open: boolean;
   onClose: () => void;
-  /** The dialog's name: "Choose {label}". */
+  /** The dialog's name: "Choose {label}", or "Add {label}" for several. */
   title: string;
   /** The site whose alt text the thumbnails show. */
   site: string;
@@ -63,7 +69,9 @@ export function AssetPicker(props: AssetPickerProps) {
       title={props.title}
       initialFocus={searchRef}
       {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}
-      size="lg"
+      size="library"
+      closeButton
+      fit
     >
       {props.open ? <PickerBody {...props} searchRef={searchRef} /> : null}
     </Dialog>
@@ -90,7 +98,6 @@ function PickerBody({
   const schema = useSchema();
   const session = useSession();
   const sessionStore = useSessionStore();
-  const baseId = useId();
   const accepted =
     accept === null || accept.length === 0 ? KINDS : KINDS.filter((kind) => accept.includes(kind));
   const fixed = accepted.length === 1 ? (accepted[0] ?? null) : null;
@@ -100,7 +107,8 @@ function PickerBody({
   const [type, setType] = useState<string>(fixed ?? ALL);
   const [page, setPage] = useState<Page | null>(null);
   const [chosen, setChosen] = useState<PickedAsset[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [folderMenu, setFolderMenu] = useState(false);
+  const folderButton = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState<{ error: unknown; retry: () => void } | null>(null);
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -184,14 +192,9 @@ function PickerBody({
     }
     setChosen((previous) => {
       if (previous.some((entry) => entry.id === row.id)) {
-        setNotice(null);
         return previous.filter((entry) => entry.id !== row.id);
       }
-      if (capacity !== null && previous.length >= capacity) {
-        setNotice(t("relation.capacity", { k: capacity }));
-        return previous;
-      }
-      setNotice(null);
+      if (capacity !== null && previous.length >= capacity) return previous;
       return [...previous, row];
     });
   };
@@ -275,10 +278,20 @@ function PickerBody({
     ...accepted.map((kind) => ({ value: kind, label: t(`assets.kind.${kind}`) })),
   ];
   const rows = page?.rows ?? [];
+  const folderName =
+    folder === null || folder === "" ? t("assets.allAssets") : (folder.split("/").at(-1) ?? folder);
+  /** The line below a name: the size in pixels and in bytes, as far as the file has them. */
+  const factsOf = (row: PickedAsset): string =>
+    [
+      row.width === null || row.height === null ? null : formatDimensions(row.width, row.height),
+      formatFileSize(row.size),
+    ]
+      .filter((fact) => fact !== null)
+      .join(" · ");
 
   return (
     <div
-      className="relative flex flex-col gap-3"
+      className="relative flex min-h-0 flex-col gap-4"
       onDragEnter={(event) => {
         if (!mayUpload || !hasFiles(event)) return;
         event.preventDefault();
@@ -288,163 +301,219 @@ function PickerBody({
         if (mayUpload && hasFiles(event)) event.preventDefault();
       }}
     >
-      <div className="flex gap-4">
-        <div className="w-40 shrink-0">
-          <FolderTree
-            folders={folders}
-            selected={folder}
-            onSelect={(next) => {
-              setFolder(next);
-              void load({ ...filters, folder: next }, 1, false);
-            }}
-          />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <SearchInput
-              ref={searchRef}
-              label={t("assets.search")}
-              value={query}
-              onKeyDown={onSearchKey}
+      <div className="flex shrink-0 items-center gap-2.5">
+        <SearchInput
+          ref={searchRef}
+          label={t("assets.search")}
+          wide
+          value={query}
+          onKeyDown={onSearchKey}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => {
+              void load({ ...filters, q: next.trim() }, 1, false);
+            }, PICKER_SEARCH_DEBOUNCE_MS);
+          }}
+        />
+        {mayUpload ? (
+          <>
+            <Button
+              onClick={() => {
+                fileInput.current?.click();
+              }}
+            >
+              <Icon icon={Upload} name="upload" />
+              {t("assets.upload")}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple={multiple}
+              hidden
               onChange={(event) => {
-                const next = event.target.value;
-                setQuery(next);
-                clearTimeout(timer.current);
-                timer.current = setTimeout(() => {
-                  void load({ ...filters, q: next.trim() }, 1, false);
-                }, PICKER_SEARCH_DEBOUNCE_MS);
+                addFiles([...(event.target.files ?? [])]);
+                event.target.value = "";
               }}
             />
-            <Select
-              label={t("assets.type")}
-              value={type}
-              options={typeOptions}
-              disabled={fixed !== null}
-              onValueChange={(next) => {
-                setType(next);
-                void load({ ...filters, type: next }, 1, false);
+          </>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-2.5">
+        <Button
+          ref={folderButton}
+          variant="ghost"
+          size="sm"
+          aria-haspopup="dialog"
+          aria-expanded={folderMenu}
+          aria-label={t("assets.folderChoose", { folder: folderName })}
+          className="-ml-3 min-w-0 shrink! text-base!"
+          onClick={() => {
+            setFolderMenu(true);
+          }}
+        >
+          <Icon icon={Folder} name="folder" />
+          <span className="truncate">{folderName}</span>
+          <Icon icon={ChevronDown} name="chevron-down" />
+        </Button>
+        <AnchoredPopover
+          open={folderMenu}
+          onOpenChange={setFolderMenu}
+          anchor={() => folderButton.current}
+          title={t("assets.folders")}
+          hideTitle
+          sheet
+          initialFocus={() =>
+            document.querySelector<HTMLElement>(
+              '[data-folder-menu] [role="treeitem"][tabindex="0"]',
+            )
+          }
+          finalFocus={() => folderButton.current}
+          className="max-h-80 w-72 overflow-y-auto border border-border-default bg-surface-raised p-[5px] text-text shadow-overlay max-md:w-auto"
+        >
+          <div data-folder-menu="">
+            <FolderTree
+              folders={folders}
+              selected={folder}
+              onSelect={(next) => {
+                setFolder(next);
+                setFolderMenu(false);
+                void load({ ...filters, folder: next }, 1, false);
               }}
             />
           </div>
-          <div
-            role="listbox"
-            aria-label={title}
-            aria-multiselectable={multiple ? true : undefined}
-            aria-busy={page === null && failed === null ? true : undefined}
-            className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2 overflow-y-auto p-1"
-          >
-            {rows.map((row, index) => {
-              const isChosen = chosen.some((entry) => entry.id === row.id);
-              const alt = row.meta[site]?.alt ?? "";
-              return (
-                <div
-                  key={row.id}
-                  ref={(element) => {
-                    if (element === null) options.current.delete(index);
-                    else options.current.set(index, element);
-                  }}
-                  id={`${baseId}-option-${String(index)}`}
-                  role="option"
-                  aria-label={row.filename}
-                  aria-selected={isChosen}
-                  tabIndex={index === active ? 0 : -1}
-                  onClick={() => {
-                    setActive(index);
-                    toggle(row);
-                  }}
-                  onDoubleClick={() => {
-                    if (!multiple) confirm([row]);
-                  }}
-                  onKeyDown={(event) => {
-                    onOptionKey(event, index, row);
-                  }}
-                  onFocus={() => {
-                    setActive(index);
-                  }}
-                  className="flex cursor-default flex-col gap-1 rounded-md border border-border-default p-1 outline-none focus:ring-2 focus:ring-focus aria-selected:border-accent aria-selected:bg-accent-subtle"
-                >
+        </AnchoredPopover>
+        {fixed === null ? (
+          <Select
+            label={t("assets.type")}
+            hideLabel
+            value={type}
+            options={typeOptions}
+            onValueChange={(next) => {
+              setType(next);
+              void load({ ...filters, type: next }, 1, false);
+            }}
+          />
+        ) : (
+          <span className="shrink-0 text-sm text-muted">{t(`assets.only.${fixed}`)}</span>
+        )}
+      </div>
+      {/* The outline of a chosen asset lies around it, so the list is as much wider on each side. */}
+      <div className="-m-1.5 max-h-[362px] min-h-40 overflow-y-auto p-1.5 max-md:max-h-none">
+        <div
+          role="listbox"
+          aria-label={title}
+          aria-multiselectable={multiple ? true : undefined}
+          aria-busy={page === null && failed === null ? true : undefined}
+          className="grid grid-cols-3 gap-x-4.5 gap-y-4 max-md:grid-cols-2 max-md:gap-x-3"
+        >
+          {rows.map((row, index) => {
+            const isChosen = chosen.some((entry) => entry.id === row.id);
+            const alt = row.meta[site]?.alt ?? "";
+            return (
+              <div
+                key={row.id}
+                ref={(element) => {
+                  if (element === null) options.current.delete(index);
+                  else options.current.set(index, element);
+                }}
+                role="option"
+                aria-selected={isChosen}
+                tabIndex={index === active ? 0 : -1}
+                onClick={() => {
+                  setActive(index);
+                  toggle(row);
+                }}
+                onDoubleClick={() => {
+                  if (!multiple) confirm([row]);
+                }}
+                onKeyDown={(event) => {
+                  onOptionKey(event, index, row);
+                }}
+                onFocus={() => {
+                  setActive(index);
+                }}
+                className="relative -m-1.5 flex min-w-0 cursor-default flex-col border-2 border-transparent p-1 aria-selected:border-accent"
+              >
+                {/* The option is named by the filename and the line below it. */}
+                <span aria-hidden="true" className="flex">
                   <AssetThumb
                     url={row.thumbnail_url}
                     alt={alt === "" ? row.filename : alt}
                     kind={row.kind}
-                    className="h-20 w-full rounded-sm"
+                    className="h-30 w-full max-md:h-23"
                   />
-                  <span aria-hidden="true" className="truncate text-sm text-text">
-                    {row.filename}
-                  </span>
-                </div>
-              );
-            })}
-            {page !== null && rows.length === 0 ? (
-              <p className="col-span-full px-1 py-2 text-base text-muted">
-                {t("relation.noResults")}
-              </p>
-            ) : null}
-          </div>
-          {failed === null ? null : (
-            <ReadFailureAlert
-              failure={readFailure(failed.error)}
-              onRetry={() => {
-                // The button goes away with the error: the focus returns to the field.
-                searchRef.current?.focus();
-                failed.retry();
-              }}
-            />
-          )}
-          <p role="status" className="text-sm text-muted">
-            {notice}
-          </p>
-          <UploadsPanel queue={queue} rows={uploads} />
-          <div className="flex flex-wrap items-center gap-2">
-            {page !== null && page.rows.length < page.total ? (
-              <Button
-                onClick={() => {
-                  void load(filters, page.page + 1, true);
-                }}
-              >
-                {t("relation.showMore")}
-              </Button>
-            ) : null}
-            {mayUpload ? (
-              <>
-                <Button
-                  onClick={() => {
-                    fileInput.current?.click();
-                  }}
+                </span>
+                <span className="absolute top-3 left-3 rounded-sm bg-surface p-0.5">
+                  <CheckboxMark checked={isChosen} />
+                </span>
+                <span
+                  title={row.filename}
+                  className="mt-2 truncate text-base font-medium text-text max-md:text-sm"
                 >
-                  {t("assets.upload")}
-                </Button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple={multiple}
-                  hidden
-                  onChange={(event) => {
-                    addFiles([...(event.target.files ?? [])]);
-                    event.target.value = "";
-                  }}
-                />
-              </>
-            ) : null}
-            <span className="flex-1" />
-            <Button variant="ghost" onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={chosen.length === 0}
-              onClick={() => {
-                confirm(chosen);
-              }}
-            >
-              {multiple ? t("relation.addN", { n: chosen.length }) : t("asset.choose")}
-            </Button>
-          </div>
+                  {row.filename}
+                </span>
+                <span className="mt-0.5 truncate text-xs text-muted">
+                  {row.kind === "image" && alt === "" ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-warning [&>svg]:size-3.5">
+                      <Icon icon={TriangleAlert} name="warning" />
+                      {t("assets.missingAlt")}
+                    </span>
+                  ) : (
+                    factsOf(row)
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </div>
+        {page !== null && rows.length === 0 ? (
+          <p className="py-2 text-base text-muted">{t("relation.noResults")}</p>
+        ) : null}
+        {page !== null && page.rows.length < page.total ? (
+          <Button
+            variant="ghost"
+            className="mt-4 w-full"
+            onClick={() => {
+              void load(filters, page.page + 1, true);
+            }}
+          >
+            {t("relation.showMore")}
+          </Button>
+        ) : null}
       </div>
+      {failed === null ? null : (
+        <ReadFailureAlert
+          failure={readFailure(failed.error)}
+          onRetry={() => {
+            // The button goes away with the error: the focus returns to the field.
+            searchRef.current?.focus();
+            failed.retry();
+          }}
+        />
+      )}
+      {capacity === null ? null : (
+        <p role="status" className="shrink-0 text-sm text-muted">
+          {t("relation.capacity", { k: Math.max(0, capacity - chosen.length) })}
+        </p>
+      )}
+      <UploadsPanel queue={queue} rows={uploads} />
+      <DialogActions>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          variant="primary"
+          disabled={chosen.length === 0}
+          onClick={() => {
+            confirm(chosen);
+          }}
+        >
+          {multiple ? t("relation.addN", { n: chosen.length }) : t("asset.choose")}
+        </Button>
+      </DialogActions>
       {dragging ? (
         <div
-          className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-accent bg-surface/90 text-base font-medium text-text"
+          className="absolute inset-0 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-accent bg-surface/90 text-base font-medium text-text"
           onDragOver={(event) => {
             event.preventDefault();
           }}

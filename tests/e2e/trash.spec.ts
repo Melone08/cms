@@ -724,7 +724,7 @@ test("AC-TRASH-14 a trashed leaf is absent from the palette, the pickers, the pa
     .getByRole("group", { name: "Related articles", exact: true })
     .getByRole("button", { name: "Add article" })
     .click();
-  const picker = page.getByRole("dialog", { name: "Choose article" });
+  const picker = page.getByRole("dialog", { name: "Add articles" });
   const unfiltered = picker.getByRole("option", { name: "Generated article 01" });
   await expect(unfiltered).toBeVisible();
   await picker.getByRole("searchbox", { name: "Search" }).fill("old");

@@ -34,8 +34,8 @@ export function UploadsPanel({
     <section
       aria-label={t("assets.uploads")}
       className={clsx(
-        "flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 border border-border-default bg-surface-raised p-3 text-text shadow-overlay",
-        floating ? "fixed bottom-4 z-20" : "",
+        "flex flex-col gap-2 border border-border-default bg-surface-raised p-3 text-text",
+        floating ? "fixed bottom-4 z-20 w-80 max-w-[calc(100vw-2rem)] shadow-overlay" : "shrink-0",
       )}
       role="region"
     >

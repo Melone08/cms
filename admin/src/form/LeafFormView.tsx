@@ -140,9 +140,13 @@ function ErrorSummary({
 const FieldList = memo(function FieldList({
   fields,
   groupName,
+  titleField,
+  afterTitle,
 }: {
   fields: readonly FieldDescription[];
   groupName: string;
+  titleField?: string | undefined;
+  afterTitle?: ReactNode;
 }) {
   // Behind `memo`, a language switch reaches this list only through its own subscription
   // (admin-architecture.md 9.5).
@@ -151,9 +155,22 @@ const FieldList = memo(function FieldList({
     <div className="flex flex-col gap-6">
       <AloneContext.Provider value={fields.length === 1}>
         <FieldGrid fields={fields}>
-          {(field) => (
-            <Field field={field} name={`fields.${field.handle}`} path={[{ field: field.handle }]} />
-          )}
+          {(field) => {
+            const own = (
+              <Field
+                field={field}
+                name={`fields.${field.handle}`}
+                path={[{ field: field.handle }]}
+              />
+            );
+            if (field.handle !== titleField || !afterTitle) return own;
+            return (
+              <div className="flex flex-col gap-6">
+                {own}
+                {afterTitle}
+              </div>
+            );
+          }}
         </FieldGrid>
       </AloneContext.Provider>
       {/* What the globe after a label means. Each of these fields has it as its description. */}
@@ -179,6 +196,8 @@ export interface LeafFormViewProps extends Omit<FormContextValue, "form"> {
    * the whole form.
    */
   slots?: readonly { value: string; label: string; panel: ReactNode }[];
+  /** What stands below the title field, such as the slug where no aside shows it. */
+  afterTitle?: ReactNode;
   /** The form's title, for problems whose path names no field. */
   title: string;
 }
@@ -197,6 +216,7 @@ export function LeafFormView({
   leaf,
   idPrefix = "",
   follow = null,
+  afterTitle,
 }: LeafFormViewProps) {
   const language = useLanguage();
   const type = contentTypeOf(form.schema, form.contentType);
@@ -268,13 +288,22 @@ export function LeafFormView({
     return found === undefined ? 0 : Number(found.slice(handle.length + 1));
   };
 
+  const list = (shown: readonly FieldDescription[]) => (
+    <FieldList
+      fields={shown}
+      groupName={groupName}
+      titleField={type?.title}
+      afterTitle={afterTitle}
+    />
+  );
+
   return (
     <FormContext.Provider value={contextValue}>
       <div className="flex flex-col gap-4">
         <ErrorSummary form={form} title={title} onOpen={open} idPrefix={idPrefix} />
         {tabs.length === 0 ? legend : null}
         {tabs.length === 0 || selected === null ? (
-          <FieldList fields={fields} groupName={groupName} />
+          list(fields)
         ) : (
           <Tabs
             label={t("leaf.sections")}
@@ -289,7 +318,7 @@ export function LeafFormView({
                   return {
                     value: candidate.handle,
                     label: t("resource.slot.contentTab"),
-                    panel: <FieldList fields={fields} groupName={groupName} />,
+                    panel: list(fields),
                   };
                 }
                 const label = pickLabel(candidate.label, language);
@@ -298,18 +327,14 @@ export function LeafFormView({
                   value: candidate.handle,
                   label,
                   ...(n === 0 ? {} : { name: t("leaf.tabProblems", { tab: label, n }), badge: n }),
-                  panel: (
-                    <FieldList
-                      fields={fields.filter((field) => field.tab === candidate.handle)}
-                      groupName={groupName}
-                    />
-                  ),
+                  panel: list(fields.filter((field) => field.tab === candidate.handle)),
                 };
               }),
               ...slots,
             ]}
           />
         )}
+        {fields.some((field) => field.handle === type?.title) ? null : afterTitle}
       </div>
     </FormContext.Provider>
   );

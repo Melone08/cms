@@ -1,13 +1,29 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { clsx } from "clsx";
 import { X } from "lucide-react";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { t } from "../i18n";
 import { buttonClass } from "./Button";
 import { Icon } from "./Icon";
 
+/** On a phone a dialog is a sheet at the bottom of the screen, with a handle at its top. */
+export const DIALOG_SHEET =
+  "max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-h-[90dvh] max-md:max-w-none max-md:translate-none max-md:border-x-0 max-md:border-b-0 max-md:p-5 max-md:pt-8.5 max-md:before:absolute max-md:before:top-2.5 max-md:before:left-1/2 max-md:before:h-1 max-md:before:w-[34px] max-md:before:-translate-x-1/2 max-md:before:rounded-full max-md:before:bg-border-raised";
+
+const SIZES = {
+  md: "max-w-120",
+  wide: "max-w-[522px]",
+  picker: "max-w-[564px]",
+  lg: "max-w-2xl",
+  library: "max-w-[742px]",
+  palette: "max-w-[640px] overflow-hidden",
+} as const;
+
 /** The button "Close" in the top corner of a dialog. */
-export const DIALOG_CLOSE = buttonClass("ghost", "absolute top-4 right-4 w-control px-0!");
+export const DIALOG_CLOSE = buttonClass(
+  "ghost",
+  "absolute top-4 right-4 w-control px-0! max-md:top-6 max-md:right-2.5",
+);
 
 /** Why a dialog asks to close: Escape, a press outside it, or anything else (a close button). */
 export type CloseReason = "escape" | "outside" | "other";
@@ -19,14 +35,44 @@ function reasonOf(details: { reason?: unknown } | undefined): CloseReason {
   return "other";
 }
 
+interface DialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean, reason: CloseReason) => void;
+  title: string;
+  description?: string;
+  initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
+  /** The element that gets focus on close; `false` leaves focus where it is. */
+  finalFocus?: () => HTMLElement | boolean | null;
+  variant?: "center" | "sheet";
+  /** `palette`: the command palette's 640 px, its content running to the edges. */
+  size?: keyof typeof SIZES;
+  /** The title names the dialog but is not shown. */
+  titleHidden?: boolean;
+  /** A button "Close" beside the title, for a dialog whose own buttons do not cancel. */
+  closeButton?: boolean;
+  fit?: boolean;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  children: ReactNode;
+}
+
 /**
  * A modal dialog with a title; `children` is its content and actions. `variant` `sheet` slides in
- * from the right edge (a slide-over) and is stacked over an open dialog. `onOpenChange` gets why it
+ * from the right edge (a slide-over) and is stacked over an open dialog: its title stays above what
+ * scrolls. With `fit` the content gets the height that is left, so that a list in it scrolls and the
+ * dialog does not. `onOpenChange` gets why it
  * closes; focus moves to `initialFocus` on open and to `finalFocus` on close. `onKeyDown` is the
  * popup's: React key events bubble through portals, so it also gets the keys of every dialog its
  * content opens (`ownKey` of lib/shortcuts tells them apart).
+ *
+ * Until it first opens it renders nothing: a page of blocks holds many fields with their dialogs.
  */
-export function Dialog({
+export function Dialog(props: DialogProps) {
+  const [used, setUsed] = useState(props.open);
+  if (props.open && !used) setUsed(true);
+  return used ? <Mounted {...props} /> : null;
+}
+
+function Mounted({
   open,
   onOpenChange,
   title,
@@ -37,26 +83,28 @@ export function Dialog({
   size = "md",
   titleHidden = false,
   closeButton = false,
+  fit = false,
   onKeyDown,
   children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean, reason: CloseReason) => void;
-  title: string;
-  description?: string;
-  initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
-  /** The element that gets focus on close; `false` leaves focus where it is. */
-  finalFocus?: () => HTMLElement | boolean | null;
-  variant?: "center" | "sheet";
-  /** `palette`: the command palette's 640 px, its content running to the edges. */
-  size?: "md" | "lg" | "palette";
-  /** The title names the dialog but is not shown. */
-  titleHidden?: boolean;
-  /** A button "Close" beside the title, for a dialog whose own buttons do not cancel. */
-  closeButton?: boolean;
-  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  children: ReactNode;
-}) {
+}: DialogProps) {
+  const sheet = variant === "sheet";
+  const heading = (
+    <Base.Title
+      className={
+        titleHidden ? "sr-only" : clsx("text-dialog font-semibold", closeButton && "pr-12")
+      }
+    >
+      {title}
+    </Base.Title>
+  );
+  const close = closeButton ? (
+    <Base.Close
+      aria-label={t("common.close")}
+      className={sheet ? buttonClass("ghost", "-mr-2 ml-auto w-control px-0!") : DIALOG_CLOSE}
+    >
+      <Icon icon={X} name="x" />
+    </Base.Close>
+  ) : null;
   return (
     <Base.Root
       open={open}
@@ -78,35 +126,47 @@ export function Dialog({
           {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
           {...(onKeyDown === undefined ? {} : { onKeyDown })}
           className={clsx(
-            "z-40 overflow-y-auto border-border-default bg-surface-raised text-text shadow-modal",
-            variant === "sheet"
-              ? "fixed top-0 right-0 h-full w-full max-w-xl border-l p-6"
+            "z-40 flex flex-col border-border-default bg-surface-raised text-text shadow-modal",
+            sheet
+              ? "fixed top-0 right-0 h-full w-full max-w-[505px] border-l"
               : clsx(
                   "fixed top-[45%] left-1/2 max-h-[85vh] w-full -translate-x-1/2 -translate-y-1/2 border",
-                  // On a phone a dialog is a sheet at the bottom of the screen.
-                  size !== "palette" &&
-                    "max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-w-none max-md:translate-none max-md:border-x-0 max-md:border-b-0",
-                  size === "palette" ? "max-w-[640px] overflow-hidden" : "p-6",
-                  size === "lg" ? "max-w-2xl" : size === "md" ? "max-w-120" : null,
+                  size !== "palette" && clsx("scroll-pb-24 overflow-y-auto p-6", DIALOG_SHEET),
+                  SIZES[size],
                 ),
           )}
         >
-          <Base.Title
+          {sheet ? (
+            <div className="flex min-h-[69px] shrink-0 items-center border-b border-border-default px-6 py-3 max-md:px-5">
+              {heading}
+              {close}
+            </div>
+          ) : (
+            <>
+              {heading}
+              {close}
+            </>
+          )}
+          {description === undefined ? null : (
+            <Base.Description
+              className={clsx("mt-2 text-base text-body", sheet && "px-6 pt-4 max-md:px-5")}
+            >
+              {description}
+            </Base.Description>
+          )}
+          <div
+            {...(sheet ? { "data-slide-over": "" } : {})}
             className={
-              titleHidden ? "sr-only" : clsx("text-dialog font-semibold", closeButton && "pr-12")
+              sheet
+                ? "flex min-h-0 flex-1 scroll-pb-24 flex-col overflow-y-auto p-6 max-md:p-5"
+                : clsx(
+                    titleHidden ? undefined : "mt-4",
+                    fit ? "flex min-h-0 flex-col" : size === "palette" ? undefined : "shrink-0",
+                  )
             }
           >
-            {title}
-          </Base.Title>
-          {closeButton ? (
-            <Base.Close aria-label={t("common.close")} className={DIALOG_CLOSE}>
-              <Icon icon={X} name="x" />
-            </Base.Close>
-          ) : null}
-          {description === undefined ? null : (
-            <Base.Description className="mt-2 text-base text-body">{description}</Base.Description>
-          )}
-          <div className={titleHidden ? undefined : "mt-4"}>{children}</div>
+            {children}
+          </div>
         </Base.Popup>
       </Base.Portal>
     </Base.Root>
