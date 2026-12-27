@@ -1,25 +1,61 @@
 import { clsx } from "clsx";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { Icon } from "./Icon";
 
-/** A message above a screen's content, with its actions. */
+/** How each tone looks; its icon tells it apart without the colour. */
+const TONES = {
+  info: { icon: Info, name: "info", box: "bg-info-subtle", ink: "text-info" },
+  warning: {
+    icon: TriangleAlert,
+    name: "triangle-alert",
+    box: "bg-warning-subtle",
+    ink: "text-warning",
+  },
+  danger: {
+    icon: CircleAlert,
+    name: "circle-alert",
+    box: "bg-danger-subtle",
+    ink: "text-danger",
+  },
+} as const;
+
+/**
+ * A message above a screen's content: what is the case, with `children` as a second line, and
+ * `actions` at its end. Where these do not fit beside the text they stand below it.
+ */
 export function Banner({
   tone = "info",
+  title,
+  actions,
   children,
 }: {
-  tone?: "info" | "warning" | "danger";
-  children: ReactNode;
+  tone?: keyof typeof TONES;
+  title: string;
+  actions?: ReactNode;
+  children?: ReactNode;
 }) {
+  const look = TONES[tone];
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={clsx(
-        "flex items-center gap-3 rounded-md px-[15px] py-2 text-base text-text",
-        tone === "info" && "bg-info-subtle",
-        tone === "warning" && "bg-warning-subtle",
-        tone === "danger" && "bg-danger-subtle",
+        "flex items-start gap-2.5 rounded-md px-[15px] py-[13px] text-base",
+        look.box,
       )}
     >
-      {children}
+      <span className={clsx("shrink-0 py-0.5", look.ink)}>
+        <Icon icon={look.icon} name={look.name} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2.5">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1 wrap-anywhere">
+          <p className={clsx("font-medium", look.ink)}>{title}</p>
+          {children === undefined ? null : <p className="text-sm text-body">{children}</p>}
+        </div>
+        {actions === undefined ? null : (
+          <div className="flex flex-wrap items-center gap-3">{actions}</div>
+        )}
+      </div>
     </div>
   );
 }

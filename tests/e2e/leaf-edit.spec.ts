@@ -35,7 +35,7 @@ test("AC-EDIT-01 the edit screen shows the leaf's title, status, tabs and detail
   await expect(tabs.getByRole("tab")).toHaveText(["Content", "SEO"]);
   await expect(tabs.getByRole("tab", { name: "Content" })).toHaveAttribute("aria-selected", "true");
   const details = page.getByRole("complementary", { name: "Details" });
-  await expect(details.getByText("Live since 21 Nov 2026, 09:30")).toBeVisible();
+  await expect(details.getByText(/^Live since 21 Nov( 2026)?, 09:30$/)).toBeVisible();
   await expect(details.getByText("History (3)")).toBeVisible();
 });
 

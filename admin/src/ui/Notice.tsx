@@ -9,7 +9,7 @@ export function Notice({
   icon,
   children,
 }: {
-  tone?: "neutral" | "info" | "warning";
+  tone?: "neutral" | "info" | "success" | "warning";
   icon: LucideIcon;
   children: ReactNode;
 }) {
@@ -19,6 +19,7 @@ export function Notice({
         "flex items-start gap-2.5 rounded-md px-3.5 py-3 text-base",
         tone === "neutral" && "bg-surface-subtle text-body [&>svg]:text-muted",
         tone === "info" && "bg-info-subtle font-medium text-info",
+        tone === "success" && "bg-success-subtle font-medium text-success",
         tone === "warning" && "bg-warning-subtle text-text [&>svg]:text-warning",
         "[&>svg]:my-0.5 [&>svg]:shrink-0",
       )}

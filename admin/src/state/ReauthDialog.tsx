@@ -1,5 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
@@ -14,10 +15,18 @@ function problemText(problem: ReauthProblem | null): string | null {
 }
 
 /**
- * "Your session has expired": the session's email as text and the password. It stays open until
+ * "Your session has expired": who was signed in, as text, and the password. It stays open until
  * the user signs in again or signs out; the screen below keeps its state.
  */
-export default function ReauthDialog({ reauth, email }: { reauth: Reauth; email: string }) {
+export default function ReauthDialog({
+  reauth,
+  name,
+  email,
+}: {
+  reauth: Reauth;
+  name: string;
+  email: string;
+}) {
   const state = useSyncExternalStore(reauth.subscribe, reauth.getState);
   const [password, setPassword] = useState("");
   const [opened, setOpened] = useState(state.opened);
@@ -37,13 +46,19 @@ export default function ReauthDialog({ reauth, email }: { reauth: Reauth; email:
       initialFocus={inputRef}
     >
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4.5"
         onSubmit={(event) => {
           event.preventDefault();
           void reauth.submit(email, password);
         }}
       >
-        <p className="text-base text-text">{email}</p>
+        <div className="flex items-center gap-[11px]">
+          <Avatar name={name} current />
+          <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+            <p className="text-base font-medium text-text">{name}</p>
+            <p className="text-sm text-muted">{email}</p>
+          </div>
+        </div>
         <TextInput
           ref={inputRef}
           type="password"
@@ -57,7 +72,6 @@ export default function ReauthDialog({ reauth, email }: { reauth: Reauth; email:
         />
         <DialogActions>
           <Button
-            variant="ghost"
             onClick={() => {
               reauth.signOut();
             }}

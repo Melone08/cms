@@ -1,6 +1,6 @@
 import { Select as Base } from "@base-ui/react/select";
 import { clsx } from "clsx";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { FIELD } from "./field";
 import { Icon } from "./Icon";
 
@@ -17,6 +17,8 @@ export function Select<V extends string>({
   onValueChange,
   disabled,
   hideLabel = false,
+  compact = false,
+  icon,
 }: {
   label: string;
   value: V;
@@ -25,6 +27,10 @@ export function Select<V extends string>({
   disabled?: boolean;
   /** Keeps the label for assistive technology only, as in a toolbar of filters. */
   hideLabel?: boolean;
+  /** Small, with a muted label, and as wide as its place: the sides of a comparison. */
+  compact?: boolean;
+  /** Stands before the value. */
+  icon?: LucideIcon;
 }) {
   return (
     <Base.Root
@@ -36,19 +42,35 @@ export function Select<V extends string>({
         if (option !== undefined) onValueChange(option.value);
       }}
     >
-      <div className="flex flex-col gap-[7px]">
-        <Base.Label className={hideLabel ? "sr-only" : "text-base font-medium text-text"}>
+      <div className={clsx("flex min-w-0 flex-col", compact ? "gap-1.5" : "gap-[7px]")}>
+        <Base.Label
+          className={
+            hideLabel
+              ? "sr-only"
+              : compact
+                ? "text-xs text-muted"
+                : "text-base font-medium text-text"
+          }
+        >
           {label}
         </Base.Label>
         <Base.Trigger
           className={clsx(
             FIELD,
-            "flex min-w-48 items-center justify-between gap-3",
+            "flex items-center justify-between gap-3",
+            compact ? "w-full min-w-0" : "min-w-48",
             // Without its label it stands in a toolbar, at the height of the buttons beside it.
-            hideLabel ? "h-control" : "h-field",
+            hideLabel || compact ? "h-control" : "h-field",
           )}
         >
-          <Base.Value />
+          {icon === undefined ? (
+            <Base.Value className={compact ? "truncate" : undefined} />
+          ) : (
+            <span className="flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
+              <Icon icon={icon} name="value" />
+              <Base.Value className="truncate" />
+            </span>
+          )}
           <Base.Icon className="text-muted">
             <Icon icon={ChevronDown} name="chevron-down" />
           </Base.Icon>

@@ -1,12 +1,17 @@
+import { clsx } from "clsx";
+import { Download, Info } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 import { contentTypeOf, type SchemaDescription } from "../data/schema";
 import type { LeafForm } from "../form/model";
 import { pickLabel, t, type Language } from "../i18n";
 import { formatTime } from "../i18n/format";
 import { AlertDialog } from "../ui/AlertDialog";
+import { Avatar, initials } from "../ui/Avatar";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { InlineError } from "../ui/InlineError";
+import { Notice } from "../ui/Notice";
 import {
   actorName as nameOf,
   changesFile,
@@ -45,41 +50,56 @@ export function ConflictBanner<T extends Theirs>({ conflict }: { conflict: Confl
   const { banner } = useConflictState(conflict);
   if (banner === null) return null;
   return (
-    <Banner tone="warning">
-      <span className="flex-1">
-        {t("conflict.text", { actor: nameOf(banner.actor), time: timeOf(banner) })}
-      </span>
-      <Button
-        onClick={() => {
-          void conflict.openDialog();
-        }}
-      >
-        {t("conflict.reviewNow")}
-      </Button>
+    <Banner
+      tone="warning"
+      title={t("conflict.text", { actor: nameOf(banner.actor), time: timeOf(banner) })}
+      actions={
+        <Button
+          size="sm"
+          onClick={() => {
+            void conflict.openDialog();
+          }}
+        >
+          {t("conflict.reviewNow")}
+        </Button>
+      }
+    >
+      {t("conflict.review")}
     </Banner>
   );
 }
 
-/** One list of the conflict dialog: its heading and the labels of the fields under it. */
-export function FieldList({
+/** One row of the conflict dialog: its heading and the labels of the fields it is about. */
+function FieldList({
   id,
   title,
   keys,
   label,
+  both = false,
 }: {
   id: string;
   title: string;
   keys: readonly string[];
   label: (key: string) => string;
+  /** These fields need a choice, so they stand out. */
+  both?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h3 id={id} className="text-sm font-semibold text-text">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-default py-3.5">
+      <h3 id={id} className="text-base font-medium wrap-anywhere text-body">
         {title}
       </h3>
-      <ul aria-labelledby={id} className="list-inside list-disc text-base text-text">
+      <ul aria-labelledby={id} className="flex flex-wrap gap-1.5 empty:hidden">
         {keys.map((key) => (
-          <li key={key}>{label(key)}</li>
+          <li
+            key={key}
+            className={clsx(
+              "rounded-sm px-2 py-[3px] text-xs font-medium",
+              both ? "bg-warning-subtle text-warning" : "bg-surface-sunken text-body",
+            )}
+          >
+            {label(key)}
+          </li>
         ))}
       </ul>
       {keys.length === 0 ? (
@@ -127,40 +147,87 @@ export function ConflictDialogs<T extends Theirs>({
           if (!open) conflict.cancel();
         }}
         title={t("conflict.title")}
-        description={t("conflict.text", { actor, time: timeOf(newer) })}
+        description={
+          <span className="flex items-center gap-2.5">
+            {actor === "" ? null : <Avatar name={actor} current={false} />}
+            {t("conflict.text", { actor, time: timeOf(newer) })}
+          </span>
+        }
+        closeButton
         initialFocus={cancelRef}
         body={
-          dialog?.phase === "ready" ? (
-            <div className="flex flex-col gap-3">
-              <FieldList
-                id="conflict-both"
-                title={t("conflict.both")}
-                keys={dialog.view.both}
-                label={label}
-              />
-              <FieldList
-                id="conflict-theirs"
-                title={t("conflict.onlyTheirs", { actor })}
-                keys={dialog.view.onlyTheirs}
-                label={label}
-              />
-            </div>
-          ) : dialog?.phase === "failed" ? (
-            <div className="flex flex-col items-start gap-2">
-              <InlineError>{t("conflict.loadFailed")}</InlineError>
+          <div className="flex flex-col gap-4.5">
+            {dialog?.phase === "ready" ? (
+              <>
+                <div className="border-t border-border-default">
+                  <FieldList
+                    id="conflict-both"
+                    title={t("conflict.both")}
+                    keys={dialog.view.both}
+                    label={label}
+                    both
+                  />
+                  <FieldList
+                    id="conflict-theirs"
+                    title={t("conflict.onlyTheirs", { actor })}
+                    keys={dialog.view.onlyTheirs}
+                    label={label}
+                  />
+                </div>
+                <Notice tone="info" icon={Info}>
+                  {t("conflict.mergeTitle")}
+                  <span className="mt-1 block text-sm font-normal text-body">
+                    {t("conflict.mergeText")}
+                  </span>
+                </Notice>
+              </>
+            ) : dialog?.phase === "failed" ? (
+              <div className="flex flex-col items-start gap-2">
+                <InlineError>{t("conflict.loadFailed")}</InlineError>
+                <Button
+                  onClick={() => {
+                    void conflict.openDialog(newer);
+                  }}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <p aria-busy="true" className="text-sm text-muted" />
+            )}
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
               <Button
+                variant="link"
+                disabled={dialog?.phase !== "ready"}
+                className="not-disabled:text-body! not-disabled:hover:text-text!"
                 onClick={() => {
-                  void conflict.openDialog(newer);
+                  void conflict.overwrite();
                 }}
               >
-                {t("common.tryAgain")}
+                {t("conflict.overwrite")}
+              </Button>
+              <Button
+                variant="link"
+                disabled={dialog?.phase !== "ready"}
+                className="not-disabled:text-danger!"
+                onClick={() => {
+                  conflict.discard();
+                }}
+              >
+                {t("conflict.discard")}
               </Button>
             </div>
-          ) : (
-            <p aria-busy="true" className="text-sm text-muted" />
-          )
+          </div>
         }
       >
+        <Button
+          ref={cancelRef}
+          onClick={() => {
+            conflict.cancel();
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
         <Button
           variant="primary"
           disabled={dialog?.phase !== "ready"}
@@ -169,32 +236,6 @@ export function ConflictDialogs<T extends Theirs>({
           }}
         >
           {t("conflict.merge")}
-        </Button>
-        <Button
-          disabled={dialog?.phase !== "ready"}
-          onClick={() => {
-            void conflict.overwrite();
-          }}
-        >
-          {t("conflict.overwrite")}
-        </Button>
-        <Button
-          variant="danger"
-          disabled={dialog?.phase !== "ready"}
-          onClick={() => {
-            conflict.discard();
-          }}
-        >
-          {t("conflict.discard")}
-        </Button>
-        <Button
-          ref={cancelRef}
-          variant="ghost"
-          onClick={() => {
-            conflict.cancel();
-          }}
-        >
-          {t("common.cancel")}
         </Button>
       </AlertDialog>
       <AlertDialog
@@ -213,17 +254,17 @@ export function ConflictDialogs<T extends Theirs>({
         }
         initialFocus={downloadRef}
       >
+        <Button onClick={onExit}>{exit}</Button>
         <Button
           ref={downloadRef}
+          variant="primary"
           onClick={() => {
             const file = changes();
             offerDownload(file.name, file.json);
           }}
         >
+          <Icon icon={Download} name="download" />
           {t("conflict.trashed.download")}
-        </Button>
-        <Button variant="primary" onClick={onExit}>
-          {exit}
         </Button>
       </AlertDialog>
     </>
@@ -272,15 +313,6 @@ export function LeafConflictDialogs({
       onExit={onGoTo}
     />
   );
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter((part) => part !== "")
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 /** The group "Also here": the other users who have the leaf open, by their initials. */

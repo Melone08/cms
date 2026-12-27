@@ -13,9 +13,11 @@ import {
 } from "react";
 import {
   Activity,
+  ArrowUpRight,
   Check,
   Copy,
   Ellipsis,
+  ExternalLink,
   Eye,
   FolderInput,
   Globe,
@@ -36,7 +38,8 @@ import { accessOf, holds, type LeafDoc } from "../app/leafDoc";
 import {
   PublishControls,
   ScheduleDialog,
-  StatusSection,
+  PublicationSection,
+  StaleScheduleBanner,
   UnpublishDialog,
   type ScheduleProblems,
   type ScheduleTimes,
@@ -147,25 +150,31 @@ function BackupBanner({ form }: { form: LeafForm }) {
   const time = formatTime(offer.saved_at);
   return (
     <>
-      <Banner>
-        <span className="flex-1">{t("backup.banner", { time })}</span>
-        <Button
-          onClick={() => {
-            if (form.getState().dirty) setAsking(true);
-            else form.restoreBackup();
-          }}
-        >
-          {t("backup.restore")}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            form.discardBackup();
-          }}
-        >
-          {t("backup.discard")}
-        </Button>
-      </Banner>
+      <Banner
+        title={t("backup.banner", { time })}
+        actions={
+          <>
+            <Button
+              variant="link"
+              className="text-body! hover:text-text!"
+              onClick={() => {
+                form.discardBackup();
+              }}
+            >
+              {t("backup.discard")}
+            </Button>
+            <Button
+              variant="link"
+              onClick={() => {
+                if (form.getState().dirty) setAsking(true);
+                else form.restoreBackup();
+              }}
+            >
+              {t("backup.restore")}
+            </Button>
+          </>
+        }
+      />
       <AlertDialog
         open={asking}
         onOpenChange={(open) => {
@@ -173,6 +182,7 @@ function BackupBanner({ form }: { form: LeafForm }) {
         }}
         title={t("backup.replace.title")}
         description={t("backup.replace.text", { time })}
+        closeButton
         initialFocus={cancelRef}
       >
         <Button
@@ -184,7 +194,7 @@ function BackupBanner({ form }: { form: LeafForm }) {
           {t("common.cancel")}
         </Button>
         <Button
-          variant="danger"
+          variant="primary"
           onClick={() => {
             setAsking(false);
             form.restoreBackup();
@@ -795,6 +805,24 @@ function Editor({
     });
   }
 
+  // The messages stand in the form's column, above its fields. Where the preview takes the place of
+  // the form, they stand above the preview instead.
+  const formHidden = pane.open && !wide && !phone;
+  const notices = (
+    <>
+      {readOnly ? <Banner title={t("leaf.readOnly", { site: siteName })} /> : null}
+      <BackupBanner form={form} />
+      <ConflictBanner conflict={conflict} />
+      <StaleScheduleBanner
+        doc={doc}
+        mayPublish={mayPublish}
+        onUpdate={() => {
+          void updateScheduled();
+        }}
+      />
+    </>
+  );
+
   // The bar pinned to the bottom of a phone shows icons, and the names too when they stand alone.
   const dockLabel = readOnly ? undefined : "max-md:sr-only";
   const dockButton = clsx(
@@ -921,9 +949,7 @@ function Editor({
         }
       />
       <div className="peer my-4 flex flex-col gap-4 empty:hidden">
-        {readOnly ? <Banner>{t("leaf.readOnly", { site: siteName })}</Banner> : null}
-        <BackupBanner form={form} />
-        <ConflictBanner conflict={conflict} />
+        {formHidden ? notices : null}
       </div>
       <div
         ref={splitRef}
@@ -960,6 +986,7 @@ function Editor({
               groupName={place?.group.name ?? ""}
               leaf={doc.leaf}
               follow={follow}
+              notices={formHidden ? null : notices}
             />
             {owned === undefined ? null : (
               <OwnedChildren records={owned} parent={doc.leaf} site={site} schema={schema} />
@@ -1008,7 +1035,7 @@ function Editor({
           onClose={closeDetails}
           fallbackFocus={layerOpener(DETAILS_ID)}
         >
-          <StatusSection
+          <PublicationSection
             doc={doc}
             siteName={siteName}
             mayPublish={mayPublish}
@@ -1018,9 +1045,6 @@ function Editor({
             }}
             onCancelSchedule={() => {
               void cancelSchedule();
-            }}
-            onUpdateScheduled={() => {
-              void updateScheduled();
             }}
           />
           {routable ? (
@@ -1040,9 +1064,10 @@ function Editor({
                       href={doc.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-6 items-center text-base font-medium"
+                      className="inline-flex min-h-6 items-center gap-[5px] text-sm font-medium [&>svg]:size-3.5"
                     >
                       {t("leaf.viewLive")}
+                      <Icon icon={ExternalLink} name="external-link" />
                     </DocumentLink>
                   ) : undefined
                 }
@@ -1201,6 +1226,7 @@ function DisabledState({
     elsewhere === undefined ? null : (siteOf(schema, elsewhere.site)?.site.name ?? null);
   const title = doc.title === "" ? t("common.untitled") : doc.title;
   const own = doc.localizations.find((entry) => entry.site === site);
+  const mayEnable = holds(access, site, "publish");
   const headingId = useId();
   const options = {
     doc,
@@ -1215,11 +1241,28 @@ function DisabledState({
       <ActionBar role="group" aria-labelledby={headingId}>
         <ScreenHeading id={headingId} title={title} />
         <StatusBadge status={doc.status} />
-        <span className="text-base text-muted">{siteName}</span>
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-muted">
+          <Icon icon={Globe} name="globe" />
+          {siteName}
+        </span>
       </ActionBar>
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-base text-text">{t("sites.notEnabled", { site: siteName })}</p>
-        {holds(access, site, "publish") ? (
+      <div className="flex min-h-[calc(100dvh-var(--spacing-header)-var(--spacing-bar)-3rem)] flex-col items-center justify-center gap-4 py-8 text-center">
+        <span className="flex size-13.5 items-center justify-center bg-surface-sunken text-body [&>svg]:size-6.5">
+          <Icon icon={Globe} name="globe" />
+        </span>
+        <div className="flex flex-col gap-3 wrap-anywhere">
+          <h2 className="text-lg font-semibold text-text md:text-2xl">
+            {t("sites.disabled.title", { title, site: siteName })}
+          </h2>
+          <p className="text-base text-muted">
+            {!mayEnable
+              ? t("sites.disabled.noRights")
+              : own?.state === "disabled"
+                ? t("sites.disabled.kept")
+                : t("sites.disabled.start")}
+          </p>
+        </div>
+        {mayEnable ? (
           <Button
             variant="primary"
             onClick={() => {
@@ -1231,8 +1274,12 @@ function DisabledState({
           </Button>
         ) : null}
         {elsewhere === undefined || elsewhereName === null ? null : (
-          <Link to={`/admin/sites/${elsewhere.site}/leaves/${doc.leaf}`} className="leading-6">
+          <Link
+            to={`/admin/sites/${elsewhere.site}/leaves/${doc.leaf}`}
+            className="inline-flex items-center gap-[5px] text-sm leading-6 font-medium text-body! [&>svg]:size-3.5"
+          >
             {t("sites.openVersion", { site: elsewhereName })}
+            <Icon icon={ArrowUpRight} name="arrow-up-right" />
           </Link>
         )}
       </div>

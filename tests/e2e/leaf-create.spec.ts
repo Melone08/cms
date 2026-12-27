@@ -67,7 +67,9 @@ test("AC-CREATE-04 a new leaf is disabled on the group's other sites", async ({ 
   await page.getByRole("menuitemradio", { name: "Nederlands · nl" }).click();
 
   await expect(page).toHaveURL(/\/admin\/sites\/demo-nl\/leaves\//);
-  await expect(page.getByText("This item isn't enabled on Nederlands.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Draft idea is disabled on Nederlands" }),
+  ).toBeVisible();
   await expect(statusBadge(page, "Disabled")).toBeVisible();
 });
 

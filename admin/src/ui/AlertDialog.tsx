@@ -26,7 +26,7 @@ export function AlertDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   body?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   /** Where focus goes when the dialog closes; the element focused before it opened by default. */

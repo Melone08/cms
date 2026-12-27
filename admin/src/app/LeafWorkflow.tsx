@@ -1,13 +1,15 @@
 // The editorial workflow of the edit screen: the publish split button, the unpublish and schedule
-// dialogs, and the status card.
+// dialogs, the section "Publication" and the banner of a scheduled version that is out of date.
 
-import { CalendarClock, CalendarX2, ChevronDown, EyeOff, Globe } from "lucide-react";
-import { useRef, useState } from "react";
+import { clsx } from "clsx";
+import { CalendarClock, CalendarX2, ChevronDown, CircleCheck, EyeOff, Globe } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { fromLocalInput, toLocalInput } from "../form/fields/DateTimeField";
 import { t } from "../i18n";
-import { formatDateTime } from "../i18n/format";
+import { formatDateTime, formatDateTimeRecent, formatDateTimeShort } from "../i18n/format";
 import { useMediaQuery } from "../lib/media";
 import { AlertDialog } from "../ui/AlertDialog";
+import { Banner } from "../ui/Banner";
 import { Button, buttonClass } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
@@ -125,6 +127,7 @@ export function UnpublishDialog({
       }}
       title={t("unpublish.title", { title, site: siteName })}
       description={t("unpublish.text", { site: siteName })}
+      closeButton
       initialFocus={cancelRef}
       finalFocus={publishMenuButton}
     >
@@ -223,12 +226,13 @@ export function ScheduleDialog({
         if (!next && !busy) onClose();
       }}
       title={t("schedule.title")}
+      closeButton
       initialFocus={publishRef}
       finalFocus={finalFocus ?? publishMenuButton}
     >
       <form
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-4.5"
         onSubmit={(event) => {
           event.preventDefault();
           if (busy) return;
@@ -268,7 +272,10 @@ export function ScheduleDialog({
             setUnpublishAt(event.target.value);
           }}
         />
-        <p className="text-sm text-muted">{t("schedule.timeZone", { zone: timeZone() })}</p>
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <Icon icon={Globe} name="globe" />
+          {t("schedule.timeZone", { zone: timeZone() })}
+        </p>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button type="submit" variant="primary" busy={busy}>
@@ -280,19 +287,30 @@ export function ScheduleDialog({
   );
 }
 
+/** The link of an action in Details, in `danger` when it takes something away. */
+const TEXT_ACTION = "text-sm font-medium";
+
+/** Whether the scheduled snapshot misses the latest changes of the draft. */
+function isStale(doc: LeafDoc): boolean {
+  return (
+    doc.schedule !== null &&
+    doc.schedule.publish_at !== null &&
+    doc.schedule.snapshot_is_current === false
+  );
+}
+
 /**
- * The section "Status" of the Details aside: the status badge, when the leaf went live, will go live
- * or is unpublished, since when a changed leaf has unpublished changes, the scheduled unpublish, and
- * the warning that the scheduled snapshot misses the latest changes.
+ * The section "Publication" of the Details aside: since when the leaf is live, when it goes live or
+ * that it is not, since when a changed leaf has another draft, and the scheduled unpublish. The
+ * status itself stands in the action bar; only a leaf that is not live repeats it here.
  */
-export function StatusSection({
+export function PublicationSection({
   doc,
   siteName,
   mayPublish,
   readOnly,
   onChangeSchedule,
   onCancelSchedule,
-  onUpdateScheduled,
 }: {
   doc: LeafDoc;
   siteName: string;
@@ -300,55 +318,104 @@ export function StatusSection({
   readOnly: boolean;
   onChangeSchedule: () => void;
   onCancelSchedule: () => void;
-  onUpdateScheduled: () => void;
 }) {
   const publishAt = doc.schedule?.publish_at ?? doc.publish_at;
   const unpublishAt = doc.schedule?.unpublish_at ?? doc.unpublish_at;
-  let text: string;
+  let state: ReactNode;
   if (doc.status === "scheduled" && publishAt !== null) {
-    text = t("leaf.publishes", { date: formatDateTime(publishAt) });
+    state = (
+      <p title={formatDateTime(publishAt)} className={STATE}>
+        <span className="shrink-0 py-0.5 text-status-scheduled">
+          <Icon icon={CalendarClock} name="calendar-clock" />
+        </span>
+        {t("leaf.publishes", { date: formatDateTimeShort(publishAt) })}
+      </p>
+    );
   } else if ((doc.status === "published" || doc.status === "changed") && doc.live !== null) {
-    text = t("leaf.liveSince", { date: formatDateTime(doc.live.published_at) });
+    state = (
+      <p title={formatDateTime(doc.live.published_at)} className={STATE}>
+        <span className="shrink-0 py-0.5 text-status-published">
+          <Icon icon={CircleCheck} name="circle-check" />
+        </span>
+        {t("leaf.liveSince", { date: formatDateTimeRecent(doc.live.published_at) })}
+      </p>
+    );
   } else {
-    text = t("leaf.notPublished", { site: siteName });
+    state = (
+      <>
+        <StatusBadge status={doc.status} />
+        <p className="text-sm text-muted">{t("leaf.notPublished", { site: siteName })}</p>
+      </>
+    );
   }
-  const staleSnapshot =
-    doc.schedule !== null &&
-    doc.schedule.publish_at !== null &&
-    doc.schedule.snapshot_is_current === false;
   return (
     <DetailsSection title={t("details.status")} data-section="status">
-      <StatusBadge status={doc.status} />
-      <div className="flex flex-col gap-0.5">
-        <p className="text-base text-text">{text}</p>
+      <div className="flex flex-col gap-[7px]">
+        {state}
         {doc.status === "changed" && doc.draft !== null ? (
-          <p className="text-sm text-muted">
-            {t("leaf.changesSince", { date: formatDateTime(doc.draft.updated_at) })}
+          <p title={formatDateTime(doc.draft.updated_at)} className="text-sm text-muted">
+            {t("leaf.changesSince", { date: formatDateTimeRecent(doc.draft.updated_at) })}
           </p>
         ) : null}
         {unpublishAt === null ? null : (
-          <p className="text-sm text-muted">
-            {t("status.unpublishes", { date: formatDateTime(unpublishAt) })}
+          <p title={formatDateTime(unpublishAt)} className="text-sm text-muted">
+            {t("status.unpublishes", { date: formatDateTimeShort(unpublishAt) })}
           </p>
         )}
+        {doc.status === "scheduled" && mayPublish ? (
+          <div className="flex flex-wrap gap-x-4">
+            <Button variant="link" className={TEXT_ACTION} onClick={onChangeSchedule}>
+              {t("leaf.changeSchedule")}
+            </Button>
+            <Button
+              variant="link"
+              className={clsx(TEXT_ACTION, "text-danger! hover:text-danger!")}
+              onClick={onCancelSchedule}
+            >
+              {t("leaf.cancelSchedule")}
+            </Button>
+          </div>
+        ) : null}
       </div>
-      {doc.status === "scheduled" && mayPublish ? (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={onChangeSchedule}>{t("leaf.changeSchedule")}</Button>
-          <Button onClick={onCancelSchedule}>{t("leaf.cancelSchedule")}</Button>
-        </div>
-      ) : null}
-      {staleSnapshot ? (
-        <div className="flex flex-col items-start gap-2 rounded-md bg-warning-subtle p-2">
-          <p className="text-sm text-text">{t("leaf.scheduleStale")}</p>
-          {mayPublish ? (
-            <Button onClick={onUpdateScheduled}>{t("leaf.updateScheduled")}</Button>
-          ) : null}
-        </div>
-      ) : null}
       {mayPublish || readOnly ? null : (
         <p className="text-sm text-muted">{t("leaf.noPublishRights")}</p>
       )}
     </DetailsSection>
+  );
+}
+
+const STATE = "flex items-start gap-2 text-base text-body";
+
+/**
+ * "Your latest changes are not in the scheduled version.", with which version does go live and,
+ * for publishers, "Update scheduled version". Nothing while the scheduled version is the draft.
+ */
+export function StaleScheduleBanner({
+  doc,
+  mayPublish,
+  onUpdate,
+}: {
+  doc: LeafDoc;
+  mayPublish: boolean;
+  onUpdate: () => void;
+}) {
+  if (!isStale(doc) || doc.schedule === null) return null;
+  return (
+    <Banner
+      tone="warning"
+      title={t("leaf.scheduleStale")}
+      actions={
+        mayPublish ? (
+          <Button size="sm" onClick={onUpdate}>
+            {t("leaf.updateScheduled")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {t("leaf.scheduleStaleText", {
+        from: formatDateTimeShort(doc.schedule.scheduled_at),
+        date: formatDateTimeShort(doc.schedule.publish_at ?? ""),
+      })}
+    </Banner>
   );
 }

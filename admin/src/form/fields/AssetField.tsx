@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { Ellipsis, Images, Plus, Trash2, TriangleAlert, Upload, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { hasCapability } from "../../app/access";
 import { AssetThumb } from "../../app/AssetThumb";
 import { useUploadQueue } from "../../app/uploads";
@@ -15,7 +15,6 @@ import { RAIL, useMediaQuery } from "../../lib/media";
 import { Button, IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { Menu } from "../../ui/Menu";
-import { AltSlideOver } from "../asset/AltSlideOver";
 import { AssetPicker } from "../asset/AssetPicker";
 import { DASHED } from "../blocks/ItemList";
 import { useControlProps, useFieldValue, useFormContext, useRenderProbe } from "../Field";
@@ -25,6 +24,11 @@ import { useEmptied } from "../references/emptied";
 import { RowList } from "../references/RowList";
 import { assetSummaryOf, type AssetSummary } from "../refs";
 import type { FieldProps } from "../registry";
+
+/** Loads with the asset's form when alt text is first added, so an editor does not carry it. */
+const AltSlideOver = lazy(() =>
+  import("../asset/AltSlideOver").then((module) => ({ default: module.AltSlideOver })),
+);
 
 function idsOf(value: unknown): string[] {
   return (
@@ -139,6 +143,8 @@ export function AssetField(props: FieldProps) {
   const current = () => idsOf(form.getValue(props.name));
   const [picking, setPicking] = useState(false);
   const [altFor, setAltFor] = useState<string | null>(null);
+  const [altUsed, setAltUsed] = useState(false);
+  if (altFor !== null && !altUsed) setAltUsed(true);
   const wide = useMediaQuery(RAIL);
   const fileInput = useRef<HTMLInputElement>(null);
   const editable = !props.disabled;
@@ -257,17 +263,21 @@ export function AssetField(props: FieldProps) {
         }}
         finalFocus={() => document.getElementById(props.id)}
       />
-      <AltSlideOver
-        asset={altFor}
-        title={altFor === null ? "" : nameOf(altFor)}
-        onClose={() => {
-          setAltFor(null);
-        }}
-        onSaved={(asset) => {
-          form.addRefs({ assets: { [asset.id]: assetSummaryOf(asset, form.site) } });
-          form.assetUpdated(asset.id);
-        }}
-      />
+      {altUsed ? (
+        <Suspense fallback={null}>
+          <AltSlideOver
+            asset={altFor}
+            title={altFor === null ? "" : nameOf(altFor)}
+            onClose={() => {
+              setAltFor(null);
+            }}
+            onSaved={(asset) => {
+              form.addRefs({ assets: { [asset.id]: assetSummaryOf(asset, form.site) } });
+              form.assetUpdated(asset.id);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 

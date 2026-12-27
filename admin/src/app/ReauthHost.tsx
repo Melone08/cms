@@ -19,7 +19,11 @@ export function ReauthHost({ reauth }: { reauth: Reauth | null }) {
   if (reauth === null || !mounted) return null;
   return (
     <Suspense fallback={null}>
-      <ReauthDialog reauth={reauth} email={session?.user.email ?? ""} />
+      <ReauthDialog
+        reauth={reauth}
+        name={session?.user.name ?? ""}
+        email={session?.user.email ?? ""}
+      />
     </Suspense>
   );
 }

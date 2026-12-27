@@ -269,7 +269,11 @@ test.describe("the editor on a phone", () => {
     await expect(heading(page)).toHaveText("Hello Oxleaf");
     const title = page.getByRole("textbox", { name: "Title" });
     const field = await title.boundingBox();
-    await title.press("End");
+    // Not with the key End, which scrolls the page on macOS.
+    await title.evaluate((input: HTMLInputElement) => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
     await title.pressSequentially(" again");
     await expect(page.getByRole("status").filter({ hasText: "Unsaved changes" })).toBeVisible();
     // The save state and "Save and publish" do not move the field under the caret.
@@ -448,4 +452,77 @@ test("AC-RESP-13 an edit, its selection and its open slug survive a change of th
   await expect(slug).toBeFocused();
   await expect(slug).toHaveValue("hello-wide");
   await expect(title).toBeVisible();
+});
+
+test("AC-RESP-15 the history shows the revisions or their comparison on a narrow screen", async ({
+  page,
+}) => {
+  await loginAs(page, "ada");
+  const history = `/admin/sites/demo-en/leaves/${ids["leaf.services"] ?? ""}/revisions`;
+  const list = page.getByRole("list", { name: "Revisions" });
+  const table = page.getByRole("table", { name: "Compare" });
+  const view = page.getByRole("radiogroup", { name: "View" });
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(history);
+    await expect(list).toBeVisible();
+    await expect(table).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (width === 390) await expectNoSeriousA11yViolations(page);
+
+    // A revision opens its comparison, and Back returns to the list.
+    await list.getByRole("link", { name: "#2 · Published" }).click();
+    await expect(page.getByRole("heading", { name: "Comparing #1 with #2" })).toBeVisible();
+    await expect(list).toBeHidden();
+    await expect(heading(page)).toBeFocused();
+    await expect(page.getByRole("button", { name: "Restore revision #2" })).toBeInViewport();
+    await page.goBack();
+    await expect(list).toBeVisible();
+
+    // The switch shows the comparison of the draft, and another side keeps it.
+    await view.getByRole("radio", { name: "Compare" }).click();
+    await expect(table).toBeVisible();
+    await page.getByRole("combobox", { name: "To" }).click();
+    await page.getByRole("option", { name: "#1 · Created" }).click();
+    await expect(page).toHaveURL(/\/revisions\/1$/);
+    await page.getByRole("combobox", { name: "To" }).click();
+    await page.getByRole("option", { name: "#3 · Draft" }).click();
+    await expect(page).toHaveURL(/\/revisions\?compare=live$/);
+    await expect(table).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (width === 390) await expectNoSeriousA11yViolations(page);
+  }
+
+  // From 1024 px both stand beside each other, without the switch.
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(list).toBeVisible();
+  await expect(table).toBeVisible();
+  await expect(view).toBeHidden();
+});
+
+test("AC-RESP-16 the messages of the editor stay in view on every tab and beside the preview", async ({
+  page,
+}) => {
+  await loginAs(page, "paula");
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await page.goto(`/admin/sites/demo-en/leaves/${ids["leaf.spring"] ?? ""}`);
+  await expect(heading(page)).toHaveText("Spring campaign");
+  await page.getByRole("textbox", { name: "Title" }).fill("Spring sale");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const stale = page.getByText("Your latest changes are not in the scheduled version.");
+  await expect(stale).toBeInViewport();
+  await page.getByRole("tab", { name: "SEO" }).click();
+  await expect(stale).toBeInViewport();
+  // The preview takes the place of the form here, not of its messages.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toBeHidden();
+  await expect(stale).toBeInViewport();
+  await page.getByRole("button", { name: "Close preview" }).click();
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(stale).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const update = page.getByRole("button", { name: "Update scheduled version" });
+  await update.click();
+  await expect(stale).toHaveCount(0);
 });

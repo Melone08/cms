@@ -22,6 +22,7 @@ export function Tabs<V extends string>({
   onValueChange,
   keepVisited = false,
   aside,
+  below,
   className,
 }: {
   label: string;
@@ -31,6 +32,8 @@ export function Tabs<V extends string>({
   keepVisited?: boolean;
   /** Stands at the end of the row of tabs. */
   aside?: ReactNode;
+  /** Stands between the row of tabs and the panel, whichever tab is selected. */
+  below?: ReactNode;
   className?: string;
 }) {
   const [visited, setVisited] = useState<readonly V[]>([value]);
@@ -75,6 +78,7 @@ export function Tabs<V extends string>({
         </Base.List>
         {aside}
       </div>
+      {below}
       {tabs.map((tab) => (
         <Base.Panel
           key={tab.value}

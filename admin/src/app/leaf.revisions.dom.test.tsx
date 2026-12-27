@@ -40,8 +40,9 @@ function revision(number: number, event: string, flags: { live?: boolean; draft?
 function renderHistory(
   answers: Record<string, Answer>,
   sides?: { from: Record<string, unknown>; to: Record<string, unknown>; refs: unknown },
+  document: Parameters<typeof uxDocument>[0] = "leaf.services@demo-en",
 ) {
-  const doc = uxDocument("leaf.services@demo-en");
+  const doc = uxDocument(document);
   const props = {
     leaf: doc,
     revisions: {
@@ -199,4 +200,30 @@ test("a changed block whose text did not change shows its old and new summary in
     "Image: office.jpg",
     "Image: team-ada.jpg",
   ]);
+});
+
+test("a changed value is a deletion on the old side and an insertion on the new one", async () => {
+  const doc = uxDocument("leaf.helloOxleaf@demo-en");
+  const from = { ...doc.fields, reading_time: 6 };
+  const to = { ...doc.fields, reading_time: 8 };
+  renderHistory(
+    {},
+    { from: { number: 1, fields: from }, to: { number: 2, fields: to }, refs: {} },
+    "leaf.helloOxleaf@demo-en",
+  );
+
+  const table = await screen.findByRole("table", { name: "Compare" });
+  const rowOf = (name: RegExp) =>
+    within(table)
+      .getAllByRole("row")
+      .find((row) => within(row).queryByRole("rowheader", { name }) !== null);
+  const reading = rowOf(/^Reading time/);
+  expect(reading?.querySelector("del")?.textContent).toBe("6");
+  expect(reading?.querySelector("ins")?.textContent).toBe("8");
+
+  // An unchanged value, shown on request, is neither.
+  await userEvent.click(screen.getByRole("switch", { name: "Show only changed fields" }));
+  const featured = rowOf(/^Featured/);
+  expect(featured).toBeDefined();
+  expect(featured?.querySelector("del, ins")).toBeNull();
 });

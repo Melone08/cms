@@ -11,7 +11,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Globe } from "lucide-react";
+import { clsx } from "clsx";
+import { ArrowDown, ArrowRight, CircleAlert, Globe } from "lucide-react";
 import { contentTypeOf, type FieldDescription } from "../data/schema";
 import { pickLabel, t, tMessage, useLanguage } from "../i18n";
 import { Icon } from "../ui/Icon";
@@ -59,11 +60,14 @@ function ErrorSummary({
   form,
   title,
   onOpen,
+  isElsewhere,
   idPrefix,
 }: {
   form: LeafForm;
   title: string;
   onOpen: (path: FieldPath) => void;
+  /** Whether a problem's field is not on this tab, for the arrow of its link. */
+  isElsewhere: (path: FieldPath) => boolean;
   idPrefix: string;
 }) {
   const language = useLanguage();
@@ -103,35 +107,46 @@ function ErrorSummary({
       tabIndex={-1}
       role="region"
       aria-labelledby={headingId}
-      className="flex flex-col gap-2 rounded-lg border border-danger bg-danger-subtle p-3 text-base text-text"
+      // It looks like a `Banner`, which the text editor's bundle holds no code of.
+      className="flex items-start gap-2.5 rounded-md bg-danger-subtle px-[15px] py-[13px] text-base text-danger"
     >
-      <h2 id={headingId} className="text-base font-semibold text-danger">
-        {heading}
-      </h2>
-      <ul className="flex flex-col gap-1">
-        {problems.map((problem) => {
-          const { text, resolves } = entry(problem);
-          const id = controlId(isSlugPath(problem.path) ? SLUG_PATH : problem.path, idPrefix);
-          return (
-            <li key={`${formatFieldPath(problem.path)}|${problem.key}`}>
-              {resolves ? (
-                <a
-                  href={`#${id}`}
-                  className="text-danger underline"
-                  onClick={(event: MouseEvent) => {
-                    event.preventDefault();
-                    onOpen(problem.path);
-                  }}
-                >
-                  {text}
-                </a>
-              ) : (
-                <span>{text}</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <span className="shrink-0 py-0.5">
+        <Icon icon={CircleAlert} name="circle-alert" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+        <h2 id={headingId} className="font-medium">
+          {heading}
+        </h2>
+        <ul className="flex flex-col gap-1 text-sm font-medium">
+          {problems.map((problem) => {
+            const { text, resolves } = entry(problem);
+            const id = controlId(isSlugPath(problem.path) ? SLUG_PATH : problem.path, idPrefix);
+            return (
+              <li key={`${formatFieldPath(problem.path)}|${problem.key}`}>
+                {resolves ? (
+                  <a
+                    href={`#${id}`}
+                    className="underline-offset-2 hover:underline [&>svg]:ml-1.5 [&>svg]:inline [&>svg]:size-3.5"
+                    onClick={(event: MouseEvent) => {
+                      event.preventDefault();
+                      onOpen(problem.path);
+                    }}
+                  >
+                    {text}
+                    {isElsewhere(problem.path) ? (
+                      <Icon icon={ArrowRight} name="arrow-right" />
+                    ) : (
+                      <Icon icon={ArrowDown} name="arrow-down" />
+                    )}
+                  </a>
+                ) : (
+                  <span>{text}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -196,6 +211,8 @@ export interface LeafFormViewProps extends Omit<FormContextValue, "form"> {
    * the whole form.
    */
   slots?: readonly { value: string; label: string; panel: ReactNode }[];
+  /** The messages of the screen, which stand above the fields on every tab. */
+  notices?: ReactNode;
   /** What stands below the title field, such as the slug where no aside shows it. */
   afterTitle?: ReactNode;
   /** The form's title, for problems whose path names no field. */
@@ -216,6 +233,7 @@ export function LeafFormView({
   leaf,
   idPrefix = "",
   follow = null,
+  notices,
   afterTitle,
 }: LeafFormViewProps) {
   const language = useLanguage();
@@ -271,8 +289,10 @@ export function LeafFormView({
     };
   });
 
+  const tabFor = (path: FieldPath) =>
+    ownTabs.length === 0 && tabs.length > 0 ? CONTENT_TAB : tabOf(fields, path);
   const open = (path: FieldPath) => {
-    const target = ownTabs.length === 0 && tabs.length > 0 ? CONTENT_TAB : tabOf(fields, path);
+    const target = tabFor(path);
     if (target !== null && target !== selected) select(target);
     form.revealPath(path);
     if (isSlugPath(path)) onRevealSlug?.();
@@ -297,10 +317,26 @@ export function LeafFormView({
     />
   );
 
+  const messages = (
+    <div className={clsx("flex flex-col gap-4 empty:hidden", tabs.length > 0 && "mt-5")}>
+      <ErrorSummary
+        form={form}
+        title={title}
+        onOpen={open}
+        isElsewhere={(path) => {
+          const target = tabFor(path);
+          return isSlugPath(path) || (target !== null && target !== selected);
+        }}
+        idPrefix={idPrefix}
+      />
+      {notices}
+    </div>
+  );
+
   return (
     <FormContext.Provider value={contextValue}>
       <div className="flex flex-col gap-4">
-        <ErrorSummary form={form} title={title} onOpen={open} idPrefix={idPrefix} />
+        {tabs.length === 0 ? messages : null}
         {tabs.length === 0 ? legend : null}
         {tabs.length === 0 || selected === null ? (
           list(fields)
@@ -310,6 +346,7 @@ export function LeafFormView({
             // The row of tabs brings its own room above it.
             className="first:-mt-4"
             aside={legend}
+            below={messages}
             value={selected}
             onValueChange={select}
             tabs={[

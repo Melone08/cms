@@ -48,6 +48,7 @@ export function useUnsavedGuard(dirty: boolean, title: string, onDiscard?: () =>
       }}
       title={t("guard.title")}
       description={t("guard.text", { title })}
+      closeButton
       initialFocus={stayRef}
     >
       <Button

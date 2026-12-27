@@ -210,9 +210,9 @@ test("AC-ASTATE-21 a stale asset save opens the conflict dialog with their alt t
   expect(within(both).queryAllByRole("listitem")).toHaveLength(0);
   const options = within(dialog)
     .getAllByRole("button")
-    .map((button) => button.textContent)
-    .filter((name) => name !== "Cancel");
-  expect(options).toEqual(["Merge changes", "Overwrite with mine", "Discard mine"]);
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent)
+    .filter((name) => name !== "Cancel" && name !== "Close");
+  expect(options).toEqual(["Overwrite with mine", "Discard mine", "Merge changes"]);
   expect(within(dialog).getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
   // The edit stays in the form behind the modal dialog.
   expect(screen.getByRole("textbox", { name: "Credit", hidden: true })).toHaveProperty(
@@ -472,7 +472,7 @@ test("AC-ASTATE-29 a save of an asset moved to the trash meanwhile opens the tra
     within(dialog)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Download my changes", "Go to Assets"]);
+  ).toEqual(["Go to Assets", "Download my changes"]);
   expect(screen.queryByText("Couldn't save. Your changes are still here.")).toBeNull();
   const calls = data.calls.length;
 
@@ -551,7 +551,7 @@ test("AC-ASTATE-33 in the alt text slide-over the trashed dialog offers Close, w
     within(trashed)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Download my changes", "Close"]);
+  ).toEqual(["Close", "Download my changes"]);
   const before = steps.length;
 
   await user.click(within(trashed).getByRole("button", { name: "Close" }));

@@ -1,19 +1,18 @@
 // A leaf on the sites of its group: the section "Sites" of the Details aside, with a switch per site
 // for publishers, and the dialogs that enable and disable the leaf on a site.
 
-import { clsx } from "clsx";
-import { Globe } from "lucide-react";
+import { ArrowUpRight, Globe } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { AdminData } from "../data/client";
 import { siteOf, type SchemaDescription } from "../data/schema";
 import { t } from "../i18n";
 import { AlertDialog } from "../ui/AlertDialog";
 import { Button } from "../ui/Button";
+import { ChoiceCards } from "../ui/ChoiceCards";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
 import { Icon } from "../ui/Icon";
 import { Link } from "../ui/Link";
-import { RadioGroup } from "../ui/RadioGroup";
 import { Select } from "../ui/Select";
 import { StatusBadge } from "../ui/StatusBadge";
 import { SwitchControl } from "../ui/SwitchControl";
@@ -21,6 +20,7 @@ import type { Toasts } from "../ui/Toast";
 import { followStateOf } from "../form/follow";
 import { DetailsSection } from "./DetailsSection";
 import { holds, type LeafAccess, type LeafDoc } from "./leafDoc";
+import { SiteLocale } from "./SiteLocale";
 
 function siteName(schema: SchemaDescription, site: string): string {
   return siteOf(schema, site)?.site.name ?? site;
@@ -88,6 +88,7 @@ export function EnableDialog({
     followed !== null && sources.includes(followed) ? followed : (sources[0] ?? ""),
   );
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
   const enable = async () => {
     setBusy(true);
     try {
@@ -115,10 +116,14 @@ export function EnableDialog({
         if (!next && !busy) onClose();
       }}
       title={t("sites.enable.title", { title: options.title, site: siteName(schema, site) })}
+      closeButton
+      initialFocus={() =>
+        formRef.current?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ?? null
+      }
       {...(finalFocus === undefined ? {} : { finalFocus })}
     >
-      <div className="flex flex-col gap-4">
-        <RadioGroup
+      <div ref={formRef} className="flex flex-col gap-4.5">
+        <ChoiceCards
           label={t("sites.enable.startFrom")}
           value={start}
           onValueChange={setStart}
@@ -130,20 +135,27 @@ export function EnableDialog({
                     label: t("sites.enable.copy", {
                       site: siteName(schema, sources.length > 1 ? source : (sources[0] ?? "")),
                     }),
+                    description: t("sites.enable.copyText"),
                   },
                 ]
               : []),
-            { value: "empty" as const, label: t("sites.enable.empty") },
+            {
+              value: "empty" as const,
+              label: t("sites.enable.empty"),
+              description: t("sites.enable.emptyText"),
+            },
           ]}
         />
         {start === "copy" && sources.length > 1 ? (
           <Select
             label={t("sites.enable.source")}
+            icon={Globe}
             value={source}
             onValueChange={setSource}
             options={sources.map((entry) => ({ value: entry, label: siteName(schema, entry) }))}
           />
         ) : null}
+        <p className="text-sm text-muted">{t("sites.enable.note")}</p>
         <DialogActions>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button
@@ -203,6 +215,7 @@ function DisableDialog({
       }}
       title={t("sites.disable.title", { title: options.title, site: name })}
       description={t("sites.disable.text", { title: options.title, site: name })}
+      closeButton
       initialFocus={cancelRef}
       finalFocus={() => document.getElementById(switchId)}
     >
@@ -235,7 +248,7 @@ function switchIdOf(site: string): string {
 
 /**
  * The list "Sites": per site of the group the user may view, its name and locale, the status
- * there, "Current" or a link to that version, and for publishers there a switch "Enabled on
+ * there, "Current site" or a link to that version, and for publishers there a switch "Enabled on
  * {site}".
  */
 export function SitesSection({
@@ -275,43 +288,46 @@ export function SitesSection({
           return (
             <li
               key={entry.site}
-              className="flex flex-col gap-1 border-b border-border-default py-3 first:pt-0 last:border-b-0 last:pb-0"
+              className="flex flex-col gap-1.5 border-b border-border-default py-3 first:pt-0 last:border-b-0 last:pb-0"
             >
-              <div className="flex items-center gap-2">
-                <span className="text-muted">
+              <div className="flex items-start gap-[7px]">
+                <span className="shrink-0 py-[3px] text-muted">
                   <Icon icon={Globe} name="globe" />
                 </span>
-                <span className={clsx("text-base text-text", current && "font-medium")}>
-                  {t("sites.siteLocale", { site: name, locale })}
+                <span className="min-w-0 flex-1 py-px">
+                  <SiteLocale name={name} locale={locale} />
                 </span>
-                {current && hasProblems ? (
-                  <span className="text-xs text-danger">{t("field.hasProblems")}</span>
-                ) : null}
-                <span className="ml-auto">
-                  <StatusBadge status={entry.state === "absent" ? "disabled" : entry.status} />
-                </span>
+                <StatusBadge status={entry.state === "absent" ? "disabled" : entry.status} />
               </div>
-              {followed === null ? null : (
-                <span className="pl-6 text-sm text-muted">
-                  {t("sites.follows", { site: siteName(schema, followed) })}
+              <div className="flex min-h-6 items-center justify-between gap-3 pl-[23px]">
+                <span className="flex min-w-0 flex-col gap-1">
+                  {current ? (
+                    <span className="text-xs text-muted">{t("sites.current")}</span>
+                  ) : (
+                    <Link
+                      to={`/admin/sites/${entry.site}/leaves/${doc.leaf}`}
+                      className="inline-flex items-center gap-[5px] text-sm leading-6 font-medium [&>svg]:size-3.5 [&>svg]:shrink-0"
+                    >
+                      {t("sites.openVersion", { site: name })}
+                      <Icon icon={ArrowUpRight} name="arrow-up-right" />
+                    </Link>
+                  )}
+                  {followed === null ? null : (
+                    <span className="text-xs text-muted">
+                      {t("sites.follows", { site: siteName(schema, followed) })}
+                    </span>
+                  )}
+                  {current && untranslated > 0 ? (
+                    <span className="text-xs text-muted">
+                      {t("sites.untranslated", { n: untranslated })}
+                    </span>
+                  ) : null}
+                  {current && hasProblems ? (
+                    <span className="text-xs font-medium text-danger">
+                      {t("field.hasProblems")}
+                    </span>
+                  ) : null}
                 </span>
-              )}
-              {current && untranslated > 0 ? (
-                <span className="pl-6 text-sm text-muted">
-                  {t("sites.untranslated", { n: untranslated })}
-                </span>
-              ) : null}
-              <div className="flex min-h-6 items-center justify-between gap-3 pl-6">
-                {current ? (
-                  <span className="text-sm text-muted">{t("sites.current")}</span>
-                ) : (
-                  <Link
-                    to={`/admin/sites/${entry.site}/leaves/${doc.leaf}`}
-                    className="text-sm leading-6 font-medium"
-                  >
-                    {t("sites.openVersion", { site: name })}
-                  </Link>
-                )}
                 {holds(access, entry.site, "publish") ? (
                   <SwitchControl
                     id={id}

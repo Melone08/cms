@@ -346,7 +346,7 @@ test("the trashed dialog of a leaf outside every panel offers the way to its sit
     within(dialog)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Download my changes", "Go to English"]);
+  ).toEqual(["Go to English", "Download my changes"]);
   await userEvent.click(within(dialog).getByRole("button", { name: "Go to English" }));
 
   expect(navigate).toHaveBeenCalledWith("/admin/sites/demo-en");

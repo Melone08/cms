@@ -4,7 +4,7 @@
 // order, after an `EnableLeaf` as a copy where the row asks for it. A failed site does not stop the
 // others; the screen reloads once, after the last site.
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DispatchBatch } from "../data/client";
 import { useData } from "../data/context";
 import { siteOf, useSchema } from "../data/schema";
@@ -24,6 +24,7 @@ import { useAdminRouter } from "./adminRouter";
 import type { LeafDoc } from "./leafDoc";
 import { publishMenuButton } from "./LeafWorkflow";
 import { ReadFailureAlert } from "./ReadFailureAlert";
+import { SiteLocale } from "./SiteLocale";
 
 /** What a row says about its site. */
 export type RowKind = "ready" | "problems" | "nothing" | "notEnabled" | "absent";
@@ -33,6 +34,8 @@ export interface LoadedRow {
   site: string;
   kind: RowKind;
   status: LeafDoc["status"];
+  /** The leaf's title there; empty without a document or a title. */
+  title: string;
   /** The working draft's version; `null` without a document. */
   version: number | null;
   /** The publish-blocking problems, as the bulk publish dialog lists them. */
@@ -63,6 +66,7 @@ export function rowOf(site: string, doc: LeafDoc, problems: readonly string[]): 
     site,
     kind,
     status: entry?.state === "absent" ? "disabled" : doc.status,
+    title: entry?.state === "absent" ? "" : doc.title,
     version: doc.version,
     problems,
     untranslated: followStateOf(doc.follows)?.untranslated.length ?? 0,
@@ -102,6 +106,7 @@ export default function PublishOnSitesDialog({
   const language = useLanguage();
   const toasts = useToasts();
   const reasonId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
   // The editor keys the dialog by leaf and permitted sites. A refreshed document with
   // the same sites must not restart reads or change the editor's selection.
   const [targets] = useState(sites);
@@ -232,23 +237,24 @@ export default function PublishOnSitesDialog({
         if (!next && !busy) onClose();
       }}
       title={t("sites.publishOn.title", { title })}
+      closeButton
+      initialFocus={cancelRef}
       finalFocus={publishMenuButton}
     >
       <ul
         aria-label={t("sites.title")}
         aria-busy={rows.some((row) => row.state === "loading") ? true : undefined}
-        className="flex flex-col gap-3"
+        className="flex flex-col divide-y divide-border-default border-t border-border-default"
       >
         {rows.map((row) => {
           const place = schema === null ? null : siteOf(schema, row.site);
-          const label = t("sites.siteLocale", {
-            site: place?.site.name ?? row.site,
-            locale: place?.site.locale ?? "",
-          });
+          const label = (
+            <SiteLocale name={place?.site.name ?? row.site} locale={place?.site.locale ?? ""} />
+          );
           if (row.state !== "loaded") {
             return (
-              <li key={row.site} className="flex flex-col gap-1">
-                <span className="text-base text-text">{label}</span>
+              <li key={row.site} className="flex min-h-19 flex-col gap-1 py-4 pl-7.25">
+                {label}
                 {row.state === "failed" ? (
                   <ReadFailureAlert
                     failure={row.failure}
@@ -264,30 +270,35 @@ export default function PublishOnSitesDialog({
           const absent = loaded.kind === "absent";
           const canCheck = loaded.kind === "ready" || absent;
           return (
-            <li key={row.site} className="flex items-start gap-3">
-              <Checkbox
-                checked={checked(loaded)}
-                disabled={!canCheck}
-                label={
-                  absent
-                    ? t("sites.publishOn.enableCopy")
-                    : t("sites.publishOn.checkbox", { site: name(row.site) })
-                }
-                onCheckedChange={(next) => {
-                  setChoices((current) => new Map(current).set(row.site, next));
-                }}
-              />
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base text-text">{label}</span>
+            <li key={row.site} className="flex min-h-19 items-start gap-3 py-4">
+              <span className="flex h-5.5 shrink-0 items-center">
+                <Checkbox
+                  checked={checked(loaded)}
+                  disabled={!canCheck}
+                  label={
+                    absent
+                      ? t("sites.publishOn.enableCopy")
+                      : t("sites.publishOn.checkbox", { site: name(row.site) })
+                  }
+                  onCheckedChange={(next) => {
+                    setChoices((current) => new Map(current).set(row.site, next));
+                  }}
+                />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 py-px">{label}</span>
                   <StatusBadge status={loaded.status} />
                 </div>
+                {loaded.title === "" ? null : (
+                  <span className="text-sm wrap-anywhere text-muted">{loaded.title}</span>
+                )}
                 {stateText(loaded).map((text) => (
                   <span
                     key={text}
                     className={
                       loaded.kind === "ready"
-                        ? "text-sm text-success"
+                        ? "flex items-center gap-2 text-sm font-medium text-success before:size-[7px] before:rounded-full before:bg-success"
                         : loaded.kind === "problems"
                           ? "text-sm text-danger"
                           : "text-sm text-muted"
@@ -312,7 +323,9 @@ export default function PublishOnSitesDialog({
             {t("copy.saveFirst")}
           </span>
         ) : null}
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button ref={cancelRef} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
         <Button
           variant="primary"
           busy={busy}

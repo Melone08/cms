@@ -242,15 +242,17 @@ test("More actions offers Move… for a leaf of a tree panel to a user with move
   expect(screen.queryByRole("menuitem", { name: "Move…" })).toBeNull();
 });
 
-test("the section Status shows the status badge with its text", () => {
+test("the section Publication says since when a leaf is live and when its draft was updated", () => {
   renderEditScreen(uxDocument("leaf.services@demo-en"), { "demo-en": ALL, "demo-nl": ALL });
 
   const details = screen.getByRole("complementary", { name: "Details" });
   const text = within(details).getByText(/^Live since /);
   const section = text.closest<HTMLElement>('[data-section="status"]');
-  if (section === null) throw new Error("no section Status");
-  expect(within(section).getByRole("heading", { name: "Status" })).toBeDefined();
-  expect(within(section).getByText("Changed", { exact: true })).toBeDefined();
+  if (section === null) throw new Error("no section Publication");
+  expect(within(section).getByRole("heading", { name: "Publication" })).toBeDefined();
+  expect(within(section).getByText(/^Draft updated /)).toBeDefined();
+  // The status itself stands in the action bar.
+  expect(within(section).queryByText("Changed", { exact: true })).toBeNull();
 });
 
 /** A localization entry of `leaf_get`. */
