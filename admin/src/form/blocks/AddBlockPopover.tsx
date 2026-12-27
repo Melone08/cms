@@ -1,7 +1,7 @@
 // "Add block": a popover listing the block types a blocks field allows, under their group
 // headings, each with its icon, label and description; a filter when more than five are allowed.
 
-import { Blocks } from "lucide-react";
+import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { blockOf, type BlockDescription, type FieldDescription } from "../../data/schema";
 import { pickLabel, t, useLanguage, type Language } from "../../i18n";
@@ -9,6 +9,7 @@ import { Icon } from "../../ui/Icon";
 import { AnchoredPopover } from "../../ui/Popover";
 import { INPUT } from "../fields/styles";
 import { useFormContext } from "../Field";
+import { blockIcon } from "./blockIcons";
 
 /** Above this many allowed types the popover has a filter. */
 const FILTER_ABOVE = 5;
@@ -90,6 +91,10 @@ export function AddBlockPopover({
       }}
       anchor={anchor}
       title={t("blocks.add")}
+      hideTitle
+      sheet
+      align="center"
+      className="w-90 border border-border-default bg-surface-raised p-3.5 text-text shadow-overlay outline-none max-md:w-full"
       initialFocus={() => popup.current?.querySelector<HTMLElement>("[data-initial-focus]") ?? null}
       finalFocus={() => (chosen.current ? false : null)}
     >
@@ -175,24 +180,29 @@ function Body({
   return (
     <div className="flex flex-col gap-2">
       {withFilter ? (
-        <input
-          id={`${id}-filter`}
-          type="search"
-          aria-label={t("blocks.filter")}
-          placeholder={t("blocks.filter")}
-          value={query}
-          data-initial-focus=""
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onKeyDown={onFilterKey}
-          className={INPUT}
-        />
+        <span className="relative flex items-center">
+          <span className="pointer-events-none absolute left-3 text-muted">
+            <Icon icon={Search} name="search" />
+          </span>
+          <input
+            id={`${id}-filter`}
+            type="search"
+            aria-label={t("blocks.filter")}
+            placeholder={t("blocks.filter")}
+            value={query}
+            data-initial-focus=""
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onKeyDown={onFilterKey}
+            className={`${INPUT} h-control! pl-9`}
+          />
+        </span>
       ) : null}
       <div
         role="listbox"
         aria-label={t("blocks.add")}
-        className="flex max-h-80 flex-col gap-2 overflow-y-auto"
+        className="flex max-h-[min(30rem,55dvh)] flex-col gap-2 overflow-y-auto"
       >
         {visible.map((section, sectionIndex) => (
           <div
@@ -206,7 +216,7 @@ function Body({
             {section.heading === null ? null : (
               <div
                 id={`${id}-group-${String(sectionIndex)}`}
-                className="px-2 py-1 text-xs font-medium text-muted"
+                className="px-3 pt-1 pb-[3px] text-xs font-medium text-muted"
               >
                 {section.heading}
               </div>
@@ -234,13 +244,13 @@ function Body({
                   onKeyDown={(event) => {
                     onOptionKey(event, index);
                   }}
-                  className="flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none hover:bg-surface-sunken focus:bg-surface-sunken"
+                  className="flex cursor-default items-center gap-3 px-3 py-2 outline-none hover:bg-surface-sunken focus:bg-surface-sunken"
                 >
-                  <span className="mt-0.5 text-muted">
-                    <Icon icon={Blocks} name={block.icon ?? "blocks"} />
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border-raised bg-surface text-body [&>svg]:size-[18px]">
+                    <Icon icon={blockIcon(block.icon)} name={block.icon ?? "blocks"} />
                   </span>
                   <span className="flex flex-col">
-                    <span id={`${optionId}-label`} className="text-base text-text">
+                    <span id={`${optionId}-label`} className="text-base font-medium text-text">
                       {pickLabel(block.label, language)}
                     </span>
                     {/* The option is named by its label and described by this. */}

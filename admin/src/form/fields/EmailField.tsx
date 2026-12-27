@@ -1,3 +1,5 @@
+import { Mail } from "lucide-react";
+import { Icon } from "../../ui/Icon";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
 import { INPUT } from "./styles";
@@ -8,14 +10,19 @@ export function EmailField(props: FieldProps) {
   const { value, setValue } = useFieldValue(props);
   const control = useControlProps(props);
   return (
-    <input
-      {...control}
-      type="email"
-      value={typeof value === "string" ? value : ""}
-      onChange={(event) => {
-        setValue(event.target.value === "" ? null : event.target.value);
-      }}
-      className={INPUT}
-    />
+    <span className="relative flex items-center">
+      <span className="pointer-events-none absolute left-3 text-muted">
+        <Icon icon={Mail} name="mail" />
+      </span>
+      <input
+        {...control}
+        type="email"
+        value={typeof value === "string" ? value : ""}
+        onChange={(event) => {
+          setValue(event.target.value === "" ? null : event.target.value);
+        }}
+        className={`${INPUT} pl-9`}
+      />
+    </span>
   );
 }

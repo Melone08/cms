@@ -149,7 +149,7 @@ test("AC-APICK-05 a gallery takes several images in one picker session, in that 
 }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
   await page.getByRole("searchbox", { name: "Filter blocks" }).fill("gallery");
   await page.keyboard.press("Enter");
 
@@ -175,7 +175,7 @@ test("AC-APICK-05 a gallery takes several images in one picker session, in that 
 test("AC-APICK-06 a gallery image is reordered with the keyboard", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
   await page.getByRole("searchbox", { name: "Filter blocks" }).fill("gallery");
   await page.keyboard.press("Enter");
   const gallery = page.getByRole("group", { name: "Images", exact: true });
@@ -240,7 +240,7 @@ test("AC-APICK-07 a file uploaded in the picker is selected when done", async ({
 test("AC-APICK-08 an Image block without an image blocks publishing", async ({ page }) => {
   await loginAs(page, "paula");
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
   await page.getByRole("searchbox", { name: "Filter blocks" }).fill("image");
   await page.getByRole("option", { name: /^Image/ }).click();
 
@@ -259,7 +259,7 @@ test("AC-BLOCK-19 a block added with the keyboard focuses the new Image block's 
 }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  const add = blocksField(page).getByRole("button", { name: "Add block", exact: true }).first();
+  const add = blocksField(page).getByRole("button", { name: "Add block", exact: true }).last();
   await expect(page.getByRole("button", { name: "Choose image" })).toHaveCount(0);
 
   for (let step = 0; step < 200; step += 1) {

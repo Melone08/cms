@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { t } from "../../i18n";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
@@ -46,7 +47,7 @@ export function DateTimeField(props: FieldProps) {
         onChange={(event) => {
           setValue(event.target.value === "" ? null : event.target.value);
         }}
-        className={`${INPUT} max-w-48`}
+        className={clsx(INPUT, props.field.width !== "half" && "max-w-48")}
       />
     );
   }
@@ -62,7 +63,7 @@ export function DateTimeField(props: FieldProps) {
         onChange={(event) => {
           setValue(fromLocalInput(event.target.value));
         }}
-        className={`${INPUT} max-w-60`}
+        className={clsx(INPUT, props.field.width !== "half" && "max-w-60")}
       />
       <p id={zoneId} className="text-sm text-muted">
         {t("field.timeZone", { zone: timeZone() })}

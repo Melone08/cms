@@ -1,5 +1,7 @@
 import { Popover as Base } from "@base-ui/react/popover";
+import { clsx } from "clsx";
 import type { ReactElement, ReactNode, RefObject } from "react";
+import { SHEET, SHEET_POSITION } from "./Menu";
 
 /** A popover opened by `trigger`, a button element. */
 export function Popover({
@@ -31,7 +33,8 @@ export function Popover({
 /**
  * A popover whose open state the caller owns, placed against `anchor` (an element that opened it,
  * such as a button or a menu's trigger). Its accessible name is `title`, shown as its heading
- * unless `hideTitle`. Focus moves to `initialFocus` on open and to `finalFocus` on close.
+ * unless `hideTitle`. With `sheet` it is a sheet at the bottom of the screen on a phone, where the
+ * heading always shows. Focus moves to `initialFocus` on open and to `finalFocus` on close.
  */
 export function AnchoredPopover({
   open,
@@ -41,6 +44,8 @@ export function AnchoredPopover({
   hideTitle = false,
   initialFocus,
   finalFocus,
+  sheet = false,
+  align = "start",
   className,
   children,
 }: {
@@ -52,6 +57,8 @@ export function AnchoredPopover({
   initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
   /** An element, `false` to leave focus where it is, or `null` for the default. */
   finalFocus?: () => HTMLElement | boolean | null;
+  sheet?: boolean;
+  align?: "start" | "center";
   className?: string;
   children: ReactNode;
 }) {
@@ -63,7 +70,12 @@ export function AnchoredPopover({
       }}
     >
       <Base.Portal>
-        <Base.Positioner anchor={anchor} sideOffset={8} align="start" className="z-30">
+        <Base.Positioner
+          anchor={anchor}
+          sideOffset={8}
+          align={align}
+          className={sheet ? SHEET_POSITION : "z-30"}
+        >
           <Base.Popup
             {...(initialFocus === undefined
               ? {}
@@ -74,12 +86,21 @@ export function AnchoredPopover({
                       : initialFocus,
                 })}
             {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
-            className={
+            className={clsx(
               className ??
-              "w-80 border border-border-default bg-surface-raised p-3 text-text shadow-overlay"
-            }
+                "w-80 border border-border-default bg-surface-raised p-3 text-text shadow-overlay",
+              sheet && SHEET,
+            )}
           >
-            <Base.Title className={hideTitle ? "sr-only" : "mb-2 text-base font-semibold"}>
+            <Base.Title
+              className={clsx(
+                hideTitle
+                  ? sheet
+                    ? "mb-2 text-dialog font-semibold md:sr-only"
+                    : "sr-only"
+                  : "mb-2 text-base font-semibold",
+              )}
+            >
               {title}
             </Base.Title>
             {children}

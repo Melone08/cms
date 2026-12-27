@@ -14,13 +14,18 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { useRef, useState, useSyncExternalStore } from "react";
-import { blockOf, type BlockDescription, type FieldDescription } from "../../data/schema";
+import { clsx } from "clsx";
+import { ArrowDown, ArrowUp, Clipboard, ClipboardPaste, Copy, Plus, Trash2 } from "lucide-react";
+import { useContext, useRef, useState, useSyncExternalStore } from "react";
+import { blockOf, type BlockDescription } from "../../data/schema";
 import { pickLabel, t, useLanguage } from "../../i18n";
 import { focusWhenPresent } from "../../lib/focus";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
+import type { MenuItem } from "../../ui/Menu";
 import { useToasts } from "../../ui/Toast";
 import { AddBlockPopover } from "../blocks/AddBlockPopover";
+import { blockIcon } from "../blocks/blockIcons";
 import {
   clipboardSnapshot,
   copyBlock,
@@ -36,6 +41,7 @@ import {
   writeCollapseMany,
 } from "../blocks/collapse";
 import { ItemCard } from "../blocks/ItemCard";
+import { AddItemButton, InsideItemContext, ItemListHeader, ToggleAll } from "../blocks/ItemList";
 import { cloneWithNewUids, insertAt, moveTo, newBlock, removeByUid } from "../blocks/ops";
 import { takeExpand, useExpandOnReveal } from "../blocks/reveal";
 import { SortableItem, useReorderAnnouncements } from "../blocks/sortable";
@@ -48,6 +54,7 @@ import {
   useFormContext,
   useRenderProbe,
 } from "../Field";
+import { FieldGrid } from "../FieldGrid";
 import { useFormState } from "../model";
 import { childPath, formatFieldPath, toFormName } from "../paths";
 import type { FieldProps } from "../registry";
@@ -89,6 +96,7 @@ export function BlocksField(props: FieldProps) {
   const max = typeof props.field.options["max"] === "number" ? props.field.options["max"] : null;
   const atMax = max !== null && blocks.length >= max;
   const editable = !props.disabled;
+  const inside = useContext(InsideItemContext);
   const pathKey = formatFieldPath(props.path);
   const key = collapseKey(leaf ?? "new", form.site, pathKey);
   const [adding, setAdding] = useState<{ index: number; anchor: Element | null } | null>(null);
@@ -204,11 +212,13 @@ export function BlocksField(props: FieldProps) {
         ? t("blocks.max", { max })
         : null;
 
-  const paste = () => {
+  /** Pastes the copied block at the end, or at `index`. */
+  const paste = (index?: number) => {
     if (!canPasteHere) return;
     const block = pasteBlock();
     if (block === null) return;
-    setValue([...current(), block]);
+    const list = current();
+    setValue(insertAt(list, block, index ?? list.length));
     expandBlock(block["_uid"]);
     // A block copied on another leaf or site can refer to leaves and assets this form's reference
     // store does not know yet.
@@ -251,66 +261,74 @@ export function BlocksField(props: FieldProps) {
     return to < from ? "before" : "after";
   };
 
+  // The blocks that have something to fold: those with fields.
+  const foldable = blocks.filter(
+    (block) => (blockOf(form.schema, block["_type"])?.fields.length ?? 1) > 0,
+  );
+
+  const addControls = editable ? (
+    <>
+      {/* There is something to paste only once a block was copied. */}
+      {entry === null ? null : (
+        <>
+          <Button
+            variant={inside ? "ghost" : "secondary"}
+            className={inside ? "h-8 px-1.5 max-md:h-control" : "order-last h-field"}
+            aria-disabled={canPasteHere ? undefined : true}
+            aria-describedby={pasteReason === null ? undefined : pasteReasonId}
+            onClick={() => {
+              paste();
+            }}
+          >
+            <Icon icon={ClipboardPaste} name="clipboard-paste" />
+            {t("blocks.paste")}
+          </Button>
+          {pasteReason === null ? null : (
+            <span id={pasteReasonId} className="sr-only">
+              {pasteReason}
+            </span>
+          )}
+        </>
+      )}
+      <AddItemButton
+        id={addId}
+        aria-disabled={atMax ? true : undefined}
+        aria-describedby={
+          [control["aria-describedby"], atMax ? maxId : null].filter(Boolean).join(" ") || undefined
+        }
+        onClick={(event) => {
+          openAdd(blocks.length, event.currentTarget);
+        }}
+        onBlur={() => {
+          control.onBlur();
+        }}
+      >
+        {single === null
+          ? t("blocks.add")
+          : t("blocks.addType", { label: pickLabel(single.label, language) })}
+      </AddItemButton>
+    </>
+  ) : null;
+
   return (
-    <div id={props.id} tabIndex={-1} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted">
-          {max === null
+    <div id={props.id} tabIndex={-1} className="flex flex-col gap-3">
+      <ItemListHeader
+        count={
+          max === null
             ? t("blocks.countPlain", { count: blocks.length })
-            : t("blocks.count", { count: blocks.length, max })}
-        </p>
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          onClick={() => {
-            allCollapsed(true);
-          }}
-        >
-          {t("blocks.collapseAll")}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            allCollapsed(false);
-          }}
-        >
-          {t("blocks.expandAll")}
-        </Button>
-        {editable ? (
-          <>
-            <Button
-              aria-disabled={canPasteHere ? undefined : true}
-              aria-describedby={pasteReason === null ? undefined : pasteReasonId}
-              onClick={paste}
-            >
-              {t("blocks.paste")}
-            </Button>
-            {pasteReason === null ? null : (
-              <span id={pasteReasonId} className="sr-only">
-                {pasteReason}
-              </span>
+            : t("blocks.count", { count: blocks.length, max })
+        }
+      >
+        {foldable.length === 0 ? null : (
+          <ToggleAll
+            collapsed={foldable.every((block) =>
+              isCollapsed(collapse, block["_uid"], blocks.length),
             )}
-            <Button
-              id={addId}
-              aria-disabled={atMax ? true : undefined}
-              aria-describedby={
-                [control["aria-describedby"], atMax ? maxId : null].filter(Boolean).join(" ") ||
-                undefined
-              }
-              onClick={(event) => {
-                openAdd(blocks.length, event.currentTarget);
-              }}
-              onBlur={() => {
-                control.onBlur();
-              }}
-            >
-              {single === null
-                ? t("blocks.add")
-                : t("blocks.addType", { label: pickLabel(single.label, language) })}
-            </Button>
-          </>
-        ) : null}
-      </div>
+            onToggle={allCollapsed}
+          />
+        )}
+        {inside ? addControls : null}
+      </ItemListHeader>
       {atMax ? (
         <p id={maxId} className="text-sm text-muted">
           {t("blocks.max", { max })}
@@ -328,7 +346,7 @@ export function BlocksField(props: FieldProps) {
         accessibility={{ announcements }}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col gap-2">
+          <div className={clsx("flex flex-col empty:hidden", inside ? "gap-2" : "gap-3")}>
             {blocks.map((block, index) => (
               <BlockItem
                 key={block["_uid"]}
@@ -361,11 +379,23 @@ export function BlocksField(props: FieldProps) {
                 onRemove={() => {
                   remove(block);
                 }}
+                paste={
+                  entry === null
+                    ? null
+                    : {
+                        reason: pasteReason,
+                        onPaste: () => {
+                          paste(index + 1);
+                        },
+                      }
+                }
+                maxReason={max === null ? "" : t("blocks.max", { max })}
               />
             ))}
           </div>
         </SortableContext>
       </DndContext>
+      {inside || !editable ? null : <div className="flex gap-2">{addControls}</div>}
       <span role="status" className="sr-only">
         {announcement}
       </span>
@@ -406,6 +436,8 @@ function BlockItem({
   onDuplicate,
   onCopy,
   onRemove,
+  paste,
+  maxReason,
 }: {
   block: StoredBlock;
   index: number;
@@ -424,6 +456,10 @@ function BlockItem({
   onDuplicate: () => void;
   onCopy: () => void;
   onRemove: () => void;
+  /** Pasting the copied block below this one, or why it cannot; `null` when nothing is copied. */
+  paste: { reason: string | null; onPaste: () => void } | null;
+  /** Why nothing can be added while the field is full. */
+  maxReason: string;
 }) {
   const { form } = useFormContext();
   // The summary reads the reference store (an asset's filename).
@@ -434,10 +470,12 @@ function BlockItem({
   const ownFocus = useRef(false);
   const actionsId = `${domId}-actions`;
   const anchor = () => document.getElementById(actionsId);
-  const actions = editable
+  const full = atMax ? { disabled: true, description: maxReason } : {};
+  const actions: MenuItem[] = editable
     ? [
         {
           label: t("blocks.moveUp"),
+          icon: ArrowUp,
           disabled: index === 0,
           onSelect: () => {
             onMove(index - 1);
@@ -445,6 +483,7 @@ function BlockItem({
         },
         {
           label: t("blocks.moveDown"),
+          icon: ArrowDown,
           disabled: index === count - 1,
           onSelect: () => {
             onMove(index + 1);
@@ -452,7 +491,9 @@ function BlockItem({
         },
         {
           label: t("blocks.insertAbove"),
-          disabled: atMax,
+          icon: Plus,
+          startsGroup: true,
+          ...full,
           onSelect: () => {
             ownFocus.current = true;
             onInsert(index, anchor());
@@ -460,7 +501,8 @@ function BlockItem({
         },
         {
           label: t("blocks.insertBelow"),
-          disabled: atMax,
+          icon: Plus,
+          ...full,
           onSelect: () => {
             ownFocus.current = true;
             onInsert(index + 1, anchor());
@@ -468,15 +510,30 @@ function BlockItem({
         },
         {
           label: t("blocks.duplicate"),
-          disabled: atMax,
+          icon: Copy,
+          startsGroup: true,
+          ...full,
           onSelect: () => {
             ownFocus.current = true;
             onDuplicate();
           },
         },
-        { label: t("blocks.copy"), onSelect: onCopy },
+        { label: t("blocks.copy"), icon: Clipboard, onSelect: onCopy },
+        ...(paste === null
+          ? []
+          : [
+              {
+                label: t("blocks.paste"),
+                icon: ClipboardPaste,
+                onSelect: paste.onPaste,
+                ...(paste.reason === null ? {} : { disabled: true, description: paste.reason }),
+              },
+            ]),
         {
           label: t("blocks.remove"),
+          icon: Trash2,
+          danger: true,
+          startsGroup: true,
           onSelect: () => {
             ownFocus.current = true;
             onRemove();
@@ -489,6 +546,7 @@ function BlockItem({
       {({ nodeRef, style, handle }) => (
         <ItemCard
           label={label}
+          icon={blockIcon(description?.icon)}
           compact={description?.fields.length === 0}
           summary={blockSummary(block, form.schema, form.refs)}
           path={path}
@@ -520,20 +578,15 @@ function BlockItem({
             )
           }
         >
-          {(description?.fields ?? []).map((field: FieldDescription) => (
-            <div
-              key={field.handle}
-              className={
-                field.type === "blocks" ? "border-l-2 border-border-default pl-3" : undefined
-              }
-            >
+          <FieldGrid fields={description?.fields ?? []}>
+            {(field) => (
               <Field
                 field={field}
                 name={`${fieldName}[${String(index)}].${field.handle}`}
                 path={childPath(path, { field: field.handle })}
               />
-            </div>
-          ))}
+            )}
+          </FieldGrid>
         </ItemCard>
       )}
     </SortableItem>

@@ -29,9 +29,9 @@ const ITEM =
   "flex min-h-control cursor-default items-center justify-between gap-3 rounded-sm px-[11px] py-1.5 text-base outline-none data-disabled:text-muted data-highlighted:bg-surface-sunken max-md:text-md";
 
 /** On a phone a menu is a sheet at the bottom of the screen; its shadow dims the rest. */
-const SHEET_POSITION =
+export const SHEET_POSITION =
   "z-50 max-md:fixed! max-md:inset-x-0! max-md:top-auto! max-md:bottom-0! max-md:transform-none!";
-const SHEET =
+export const SHEET =
   "max-md:max-h-[85dvh] max-md:overflow-y-auto max-md:border-x-0 max-md:border-b-0 max-md:px-[18px] max-md:pt-3 max-md:pb-5 max-md:shadow-[0_0_0_100vmax_var(--color-overlay)] max-md:before:mx-auto max-md:before:mb-3 max-md:before:block max-md:before:h-1 max-md:before:w-[34px] max-md:before:rounded-full max-md:before:bg-border-raised";
 
 /** The title of a sheet, which the menu's accessible name already holds. */

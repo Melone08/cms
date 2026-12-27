@@ -26,6 +26,7 @@ export function SelectControl({
   onValueChange,
   onBlur,
   disabled,
+  wide = false,
 }: {
   id: string;
   labelledBy: string;
@@ -40,6 +41,8 @@ export function SelectControl({
   onValueChange: (value: string) => void;
   onBlur?: () => void;
   disabled?: boolean;
+  /** Fills its column instead of stopping at 384 px. */
+  wide?: boolean;
 }) {
   const selected = options.find((option) => option.value === value);
   const items: readonly { value: string | null; label: string }[] =
@@ -65,7 +68,7 @@ export function SelectControl({
         aria-invalid={invalid === true ? true : undefined}
         aria-required={required === true ? true : undefined}
         onBlur={onBlur}
-        className={`${FIELD} flex h-field w-full max-w-sm items-center justify-between gap-3`}
+        className={`${FIELD} flex h-field w-full items-center justify-between gap-3 ${wide ? "" : "max-w-sm"}`}
       >
         <span className={selected === undefined ? "text-muted" : undefined}>
           {selected?.label ?? (value === null ? empty?.label : undefined) ?? placeholder ?? ""}

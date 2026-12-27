@@ -11,10 +11,20 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Globe } from "lucide-react";
 import { contentTypeOf, type FieldDescription } from "../data/schema";
 import { pickLabel, t, tMessage, useLanguage } from "../i18n";
+import { Icon } from "../ui/Icon";
 import { Tabs } from "../ui/Tabs";
-import { argsOf, controlId, Field, FormContext, type FormContextValue } from "./Field";
+import {
+  AloneContext,
+  argsOf,
+  controlId,
+  Field,
+  FormContext,
+  type FormContextValue,
+} from "./Field";
+import { FieldGrid } from "./FieldGrid";
 import { isVisible, summaryProblems, useFormState, type FormState, type LeafForm } from "./model";
 import { formatFieldPath, isSlugPath, toFormName } from "./paths";
 import { SLUG_PATH, type FieldPath, type Problem } from "./types";
@@ -127,20 +137,32 @@ function ErrorSummary({
 }
 
 /** The fields of one tab or of the whole form. */
-const FieldList = memo(function FieldList({ fields }: { fields: readonly FieldDescription[] }) {
+const FieldList = memo(function FieldList({
+  fields,
+  groupName,
+}: {
+  fields: readonly FieldDescription[];
+  groupName: string;
+}) {
   // Behind `memo`, a language switch reaches this list only through its own subscription
   // (admin-architecture.md 9.5).
   useLanguage();
   return (
     <div className="flex flex-col gap-6">
-      {fields.map((field) => (
-        <Field
-          key={field.handle}
-          field={field}
-          name={`fields.${field.handle}`}
-          path={[{ field: field.handle }]}
-        />
-      ))}
+      <AloneContext.Provider value={fields.length === 1}>
+        <FieldGrid fields={fields}>
+          {(field) => (
+            <Field field={field} name={`fields.${field.handle}`} path={[{ field: field.handle }]} />
+          )}
+        </FieldGrid>
+      </AloneContext.Provider>
+      {/* What the globe after a label means. Each of these fields has it as its description. */}
+      {fields.some((field) => field.shared) ? (
+        <p aria-hidden="true" className="flex items-center gap-2 text-sm text-muted">
+          <Icon icon={Globe} name="globe" />
+          {t("field.sharedHelp", { group: groupName })}
+        </p>
+      ) : null}
     </div>
   );
 });
@@ -252,7 +274,7 @@ export function LeafFormView({
         <ErrorSummary form={form} title={title} onOpen={open} idPrefix={idPrefix} />
         {tabs.length === 0 ? legend : null}
         {tabs.length === 0 || selected === null ? (
-          <FieldList fields={fields} />
+          <FieldList fields={fields} groupName={groupName} />
         ) : (
           <Tabs
             label={t("leaf.sections")}
@@ -267,7 +289,7 @@ export function LeafFormView({
                   return {
                     value: candidate.handle,
                     label: t("resource.slot.contentTab"),
-                    panel: <FieldList fields={fields} />,
+                    panel: <FieldList fields={fields} groupName={groupName} />,
                   };
                 }
                 const label = pickLabel(candidate.label, language);
@@ -277,7 +299,10 @@ export function LeafFormView({
                   label,
                   ...(n === 0 ? {} : { name: t("leaf.tabProblems", { tab: label, n }), badge: n }),
                   panel: (
-                    <FieldList fields={fields.filter((field) => field.tab === candidate.handle)} />
+                    <FieldList
+                      fields={fields.filter((field) => field.tab === candidate.handle)}
+                      groupName={groupName}
+                    />
                   ),
                 };
               }),

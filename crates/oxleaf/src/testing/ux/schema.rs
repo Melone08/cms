@@ -44,32 +44,34 @@ pub struct Article {
     #[label(en = "Summary", nl = "Samenvatting")]
     pub summary: String,
     /// The publication date: required, indexed and shared by the sites of the group.
-    #[field(required)]
+    #[field(required, width = "half")]
     #[indexed]
     #[shared]
     #[label(en = "Published at", nl = "Publicatiedatum")]
     pub published_at: Option<Timestamp>,
     /// The article's category: required, indexed and shared by the sites of the group.
-    #[field(required)]
+    #[field(required, width = "half")]
     #[indexed]
     #[shared]
     #[label(en = "Category", nl = "Categorie")]
     pub category: Option<Rel<Category>>,
     /// The article's format; standard by default.
-    #[field(required, default = Format::Standard)]
+    #[field(required, default = Format::Standard, width = "half")]
     #[label(en = "Format", nl = "Vorm")]
     pub format: Format,
     /// The article's tags.
+    #[field(width = "half")]
     pub tags: Vec<Tag>,
     /// Whether the article is featured; shared by the sites of the group.
     #[shared]
     #[label(en = "Featured", nl = "Uitgelicht")]
     pub featured: bool,
     /// The reading time in minutes, from 1 to 60.
-    #[field(min = 1, max = 60)]
+    #[field(min = 1, max = 60, width = "half")]
     #[label(en = "Reading time (minutes)", nl = "Leestijd (minuten)")]
     pub reading_time: Option<i64>,
     /// The author's email address.
+    #[field(width = "half")]
     #[label(en = "Author email", nl = "E-mail auteur")]
     pub author_email: Option<Email>,
     /// The hero image: an image asset, shared by the sites of the group.
@@ -108,32 +110,34 @@ pub struct ArticleWithVideo {
     #[label(en = "Summary", nl = "Samenvatting")]
     pub summary: String,
     /// The publication date: required, indexed and shared by the sites of the group.
-    #[field(required)]
+    #[field(required, width = "half")]
     #[indexed]
     #[shared]
     #[label(en = "Published at", nl = "Publicatiedatum")]
     pub published_at: Option<Timestamp>,
     /// The article's category: required, indexed and shared by the sites of the group.
-    #[field(required)]
+    #[field(required, width = "half")]
     #[indexed]
     #[shared]
     #[label(en = "Category", nl = "Categorie")]
     pub category: Option<Rel<Category>>,
     /// The article's format; standard by default.
-    #[field(required, default = Format::Standard)]
+    #[field(required, default = Format::Standard, width = "half")]
     #[label(en = "Format", nl = "Vorm")]
     pub format: Format,
     /// The article's tags.
+    #[field(width = "half")]
     pub tags: Vec<Tag>,
     /// Whether the article is featured; shared by the sites of the group.
     #[shared]
     #[label(en = "Featured", nl = "Uitgelicht")]
     pub featured: bool,
     /// The reading time in minutes, from 1 to 60.
-    #[field(min = 1, max = 60)]
+    #[field(min = 1, max = 60, width = "half")]
     #[label(en = "Reading time (minutes)", nl = "Leestijd (minuten)")]
     pub reading_time: Option<i64>,
     /// The author's email address.
+    #[field(width = "half")]
     #[label(en = "Author email", nl = "E-mail auteur")]
     pub author_email: Option<Email>,
     /// The hero image: an image asset, shared by the sites of the group.

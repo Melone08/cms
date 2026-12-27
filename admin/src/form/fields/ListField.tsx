@@ -16,12 +16,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Copy, Trash2 } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { groupOf, type GroupDescription, stringOption } from "../../data/schema";
 import { pickLabel, t, useLanguage } from "../../i18n";
-import { Button } from "../../ui/Button";
+import type { MenuItem } from "../../ui/Menu";
 import { cloneWithNewUids, insertAt, moveTo, newItem, removeByUid } from "../blocks/ops";
 import { ItemCard } from "../blocks/ItemCard";
+import { AddItemButton, InsideItemContext, ItemListHeader, ToggleAll } from "../blocks/ItemList";
 import { takeExpand, useExpandOnReveal } from "../blocks/reveal";
 import { itemSummary } from "../blocks/summary";
 import {
@@ -32,6 +34,7 @@ import {
   useFormContext,
   useRenderProbe,
 } from "../Field";
+import { FieldGrid } from "../FieldGrid";
 import { childPath, formatFieldPath } from "../paths";
 import type { FieldProps } from "../registry";
 import type { FieldPath, StoredItem } from "../types";
@@ -168,14 +171,46 @@ export function ListField(props: FieldProps) {
     focusItem.current = item["_uid"];
   };
 
+  const inside = useContext(InsideItemContext);
+  const isCollapsed = (uid: string) => collapsed[uid] ?? items.length > EXPANDED_UP_TO;
   const maxId = `${props.id}-max`;
+  const addControl =
+    editable && group !== null ? (
+      <AddItemButton
+        aria-disabled={atMax ? true : undefined}
+        aria-describedby={atMax ? maxId : undefined}
+        onClick={add}
+        // Focus stays in the field being edited until the new item takes it: a problem the field
+        // shows when it loses focus would otherwise move this button under the pointer.
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
+        onBlur={() => {
+          control.onBlur();
+        }}
+      >
+        {t("blocks.addType", { label })}
+      </AddItemButton>
+    ) : null;
   return (
-    <div id={props.id} tabIndex={-1} className="flex flex-col gap-2">
-      <p className="text-sm text-muted">
-        {max === null
-          ? t("list.countPlain", { count: items.length })
-          : t("blocks.count", { count: items.length, max })}
-      </p>
+    <div id={props.id} tabIndex={-1} className="flex flex-col gap-3">
+      <ItemListHeader
+        count={
+          max === null
+            ? t("list.countPlain", { count: items.length })
+            : t("blocks.count", { count: items.length, max })
+        }
+      >
+        {items.length === 0 ? null : (
+          <ToggleAll
+            collapsed={items.every((item) => isCollapsed(item["_uid"]))}
+            onToggle={(collapse) => {
+              setCollapsed(Object.fromEntries(uids().map((uid) => [uid, collapse] as const)));
+            }}
+          />
+        )}
+        {inside ? addControl : null}
+      </ItemListHeader>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -188,11 +223,12 @@ export function ListField(props: FieldProps) {
         >
           {items.map((item, index) => {
             const path = childPath(props.path, { uid: item["_uid"] });
-            const isCollapsed = collapsed[item["_uid"]] ?? items.length > EXPANDED_UP_TO;
-            const actions = editable
+            const folded = isCollapsed(item["_uid"]);
+            const actions: MenuItem[] = editable
               ? [
                   {
                     label: t("blocks.moveUp"),
+                    icon: ArrowUp,
                     disabled: index === 0,
                     onSelect: () => {
                       setValue(moveTo(current(), item["_uid"], index - 1));
@@ -200,6 +236,7 @@ export function ListField(props: FieldProps) {
                   },
                   {
                     label: t("blocks.moveDown"),
+                    icon: ArrowDown,
                     disabled: index === items.length - 1,
                     onSelect: () => {
                       setValue(moveTo(current(), item["_uid"], index + 1));
@@ -207,7 +244,9 @@ export function ListField(props: FieldProps) {
                   },
                   {
                     label: t("blocks.duplicate"),
-                    disabled: atMax,
+                    icon: Copy,
+                    startsGroup: true,
+                    ...(atMax ? { disabled: true, description: t("blocks.max", { max }) } : {}),
                     onSelect: () => {
                       const copy = cloneWithNewUids(item);
                       setValue(insertAt(current(), copy, index + 1));
@@ -215,6 +254,9 @@ export function ListField(props: FieldProps) {
                   },
                   {
                     label: t("blocks.remove"),
+                    icon: Trash2,
+                    danger: true,
+                    startsGroup: true,
                     onSelect: () => {
                       setValue(removeByUid(current(), item["_uid"]).list);
                     },
@@ -228,23 +270,24 @@ export function ListField(props: FieldProps) {
                     label={label}
                     summary={group === null ? "" : itemSummary(item, group)}
                     path={path}
-                    collapsed={isCollapsed}
+                    collapsed={folded}
                     onToggle={() => {
-                      setCollapsed((previous) => ({ ...previous, [item["_uid"]]: !isCollapsed }));
+                      setCollapsed((previous) => ({ ...previous, [item["_uid"]]: !folded }));
                     }}
                     actions={actions}
                     handle={handle}
                     nodeRef={nodeRef}
                     style={style}
                   >
-                    {(group?.fields ?? []).map((field) => (
-                      <Field
-                        key={field.handle}
-                        field={field}
-                        name={`${props.name}[${String(index)}].${field.handle}`}
-                        path={childPath(path, { field: field.handle })}
-                      />
-                    ))}
+                    <FieldGrid fields={group?.fields ?? []}>
+                      {(field) => (
+                        <Field
+                          field={field}
+                          name={`${props.name}[${String(index)}].${field.handle}`}
+                          path={childPath(path, { field: field.handle })}
+                        />
+                      )}
+                    </FieldGrid>
                   </ItemCard>
                 )}
               </SortableItem>
@@ -252,29 +295,11 @@ export function ListField(props: FieldProps) {
           })}
         </SortableContext>
       </DndContext>
-      {editable && group !== null ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button
-            aria-disabled={atMax ? true : undefined}
-            aria-describedby={atMax ? maxId : undefined}
-            onClick={add}
-            // Focus stays in the field being edited until the new item takes it: a problem the
-            // field shows when it loses focus would otherwise move this button under the pointer.
-            onMouseDown={(event) => {
-              event.preventDefault();
-            }}
-            onBlur={() => {
-              control.onBlur();
-            }}
-          >
-            {t("blocks.addType", { label })}
-          </Button>
-          {atMax ? (
-            <p id={maxId} className="text-sm text-muted">
-              {t("blocks.max", { max })}
-            </p>
-          ) : null}
-        </div>
+      {inside || addControl === null ? null : <div className="flex">{addControl}</div>}
+      {atMax ? (
+        <p id={maxId} className="text-sm text-muted">
+          {t("blocks.max", { max })}
+        </p>
       ) : null}
     </div>
   );

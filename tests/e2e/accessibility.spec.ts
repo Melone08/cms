@@ -246,7 +246,7 @@ test(
     await page
       .getByRole("group", { name: "Blocks", exact: true })
       .getByRole("button", { name: "Add block", exact: true })
-      .first()
+      .last()
       .click();
     const popover = page.getByRole("dialog", { name: "Add block" });
     await expect(popover.getByRole("searchbox", { name: "Filter blocks" })).toBeVisible();

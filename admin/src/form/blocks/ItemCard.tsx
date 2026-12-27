@@ -1,5 +1,13 @@
-import { ChevronDown, ChevronRight, GripVertical, MoreHorizontal } from "lucide-react";
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { clsx } from "clsx";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Ellipsis,
+  GripVertical,
+  type LucideIcon,
+} from "lucide-react";
+import { useContext, type CSSProperties, type ReactNode, type Ref } from "react";
 import { t } from "../../i18n";
 import { Icon } from "../../ui/Icon";
 import { Menu, type MenuItem } from "../../ui/Menu";
@@ -9,6 +17,7 @@ import { isVisible, useFormState } from "../model";
 import { formatFieldPath, parseFieldPath, startsWith } from "../paths";
 import type { FieldPath } from "../types";
 import { useFormContext } from "../Field";
+import { InsideItemContext } from "./ItemList";
 
 /** What a sortable list hands an item's drag handle. */
 export interface DragHandle {
@@ -43,11 +52,14 @@ function useItemFollowText(path: FieldPath): string | null {
 }
 
 /**
- * A block or list item: a `group` named "{label}: {summary}" with its header (drag handle, label,
- * summary, "Has problems", collapse button, actions menu) and, while expanded, its body.
+ * A block or list item: a `group` named "{label}: {summary}" with its header (drag handle, collapse
+ * button, icon, label, summary, "Has problems", actions menu) and, while expanded, its body. An item
+ * inside another one is no card in a card: a rule on its left, in the accent colour while it is
+ * open, holds it together.
  */
 export function ItemCard({
   label,
+  icon,
   summary,
   path,
   compact = false,
@@ -64,6 +76,8 @@ export function ItemCard({
   children,
 }: {
   label: string;
+  /** The icon of its type. */
+  icon?: LucideIcon | undefined;
   summary: string;
   path: FieldPath;
   /** A fieldless block has a label and actions only, even after Expand all. */
@@ -86,45 +100,51 @@ export function ItemCard({
 }) {
   const hasProblems = useHasProblems(path);
   const followText = useItemFollowText(path);
+  const inside = useContext(InsideItemContext);
+  const open = !compact && !collapsed;
+  const square =
+    "inline-flex shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-sunken";
   return (
     <div
       ref={nodeRef}
       style={style}
       role="group"
       aria-label={compact ? label : t("field.item", { label, summary })}
-      className="relative flex flex-col rounded-md border border-border-default bg-surface"
+      className={clsx(
+        "relative flex flex-col bg-surface",
+        inside ? "border-l pl-2" : "border",
+        hasProblems ? "border-danger" : inside && open ? "border-accent" : "border-border-raised",
+      )}
     >
       {before}
-      <div className="flex items-center gap-2 px-2 py-1.5">
-        {handle === undefined || handle === null ? null : (
+      <div
+        className={clsx(
+          "flex h-12 items-center pr-2 pl-1.5 max-md:h-13 max-md:pr-1",
+          open && "border-b border-border-default bg-surface-subtle",
+        )}
+      >
+        {handle === undefined || handle === null ? (
+          <span className="w-1.5" />
+        ) : (
           <button
             ref={handle.ref}
             id={handleId}
             type="button"
             {...handle.props}
             aria-label={t("field.reorder", { label })}
-            className="inline-flex size-7 cursor-grab items-center justify-center rounded-sm text-muted hover:bg-surface-sunken"
+            // A touch on the handle drags; elsewhere it scrolls the page.
+            className={clsx(square, "h-8 w-6.5 cursor-grab touch-none max-md:h-11 max-md:w-8")}
           >
             <Icon icon={GripVertical} name="grip-vertical" />
           </button>
         )}
-        <span className="text-base font-medium text-text">{label}</span>
-        <span className="min-w-0 flex-1 truncate text-base text-muted">
-          {compact ? null : summary}
-        </span>
-        {followText === null ? null : (
-          <span className="inline-flex items-center rounded-sm bg-surface-sunken px-1.5 text-xs font-medium text-muted">
-            {followText}
-          </span>
-        )}
-        {hasProblems ? <span className="text-sm text-danger">{t("field.hasProblems")}</span> : null}
         {compact ? null : (
           <button
             type="button"
             aria-expanded={!collapsed}
             aria-label={collapsed ? t("field.expand", { label }) : t("field.collapse", { label })}
             onClick={onToggle}
-            className="inline-flex size-7 items-center justify-center rounded-sm text-muted hover:bg-surface-sunken"
+            className={clsx(square, "h-8 w-6.5 max-md:h-11 max-md:w-8")}
           >
             <Icon
               icon={collapsed ? ChevronRight : ChevronDown}
@@ -132,10 +152,35 @@ export function ItemCard({
             />
           </button>
         )}
+        {icon === undefined ? null : (
+          <span className="mx-1.25 inline-flex shrink-0 text-body [&>svg]:size-[17px]">
+            <Icon icon={icon} name="item-type" />
+          </span>
+        )}
+        <span className="ml-1.25 shrink-0 text-base font-medium text-text">{label}</span>
+        <span className="mr-2 ml-2.5 min-w-0 flex-1 truncate text-sm text-muted">
+          {compact ? null : summary}
+        </span>
+        {followText === null ? null : (
+          <span className="mr-2 inline-flex shrink-0 items-center rounded-sm bg-surface-sunken px-1.5 py-0.5 text-xs font-medium text-muted">
+            {followText}
+          </span>
+        )}
+        {hasProblems ? (
+          <span className="mr-2 inline-flex shrink-0 items-center gap-1.5 text-sm text-danger [&>svg]:size-3.5">
+            <Icon icon={CircleAlert} name="circle-alert" />
+            {t("field.hasProblems")}
+          </span>
+        ) : null}
         {actions.length === 0 ? null : (
           <Menu
             label={t("field.actionsFor", { label })}
-            trigger={<Icon icon={MoreHorizontal} name="more-horizontal" />}
+            sheetTitle={label}
+            triggerClassName={clsx(
+              square,
+              "size-8 text-body! data-popup-open:bg-surface-sunken max-md:size-11",
+            )}
+            trigger={<Icon icon={Ellipsis} name="ellipsis" />}
             items={actions}
             {...(actionsId === undefined ? {} : { triggerId: actionsId })}
             {...(menuFinalFocus === undefined
@@ -144,9 +189,11 @@ export function ItemCard({
           />
         )}
       </div>
-      {compact || collapsed ? null : (
-        <div className="flex flex-col gap-4 border-t border-border-default p-3">{children}</div>
-      )}
+      {open ? (
+        <InsideItemContext.Provider value={true}>
+          <div className={inside ? "py-4 pl-1.5" : "p-4.5 max-md:p-3.5"}>{children}</div>
+        </InsideItemContext.Provider>
+      ) : null}
     </div>
   );
 }

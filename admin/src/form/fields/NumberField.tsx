@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useState } from "react";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
@@ -36,7 +37,7 @@ export function NumberField(props: FieldProps) {
         setDraft(null);
         control.onBlur(event);
       }}
-      className={`${INPUT} max-w-40`}
+      className={clsx(INPUT, props.field.width !== "half" && "max-w-40")}
     />
   );
 }

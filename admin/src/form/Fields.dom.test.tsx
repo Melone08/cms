@@ -199,7 +199,10 @@ test("required asset and relation fields say so in their description before any 
   for (const name of ["Category", "Hero image"]) {
     // The group keeps its visible label and its name; its description starts with "Required".
     const group = screen.getByRole("group", { name, description: required });
-    expect(group.querySelector("legend")?.textContent, name).toBe(`${name}*`);
+    expect(
+      document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
+      name,
+    ).toBe(`${name}*`);
     // So does the description of the field's control, a button, which has no `aria-required`.
     expect(within(group).getAllByRole("button", { description: required }), name).toHaveLength(1);
     expect(group.querySelector("[aria-required]"), name).toBeNull();

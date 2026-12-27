@@ -48,7 +48,10 @@ export function DetailsPanel({
         className={clsx(
           "flex-col bg-surface-subtle",
           column
-            ? clsx("ml-auto flex w-79 shrink-0 border-l border-border-default", UNDER_BAR.minHeight)
+            ? clsx(
+                "ml-auto flex w-79 shrink-0 self-stretch border-l border-border-default",
+                UNDER_BAR.minHeight,
+              )
             : "fixed inset-y-0 right-0 z-40 w-89 overflow-y-auto overscroll-contain shadow-modal max-md:w-full",
           !column && (open ? "flex" : "hidden"),
         )}

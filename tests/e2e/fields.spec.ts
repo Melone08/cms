@@ -350,3 +350,24 @@ test("AC-FIELD-14 a translator sees shared fields marked and locked", async ({ p
   await expect(page.getByLabel("Publicatiedatum")).toBeDisabled();
   await expect(page.getByRole("textbox", { name: "Titel" })).toBeEditable();
 });
+
+test("AC-FIELD-23 half fields share a row where the form is wide enough", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openEditor(page, `/admin/sites/demo-en/leaves/${ids["leaf.helloOxleaf"]}`, "Hello Oxleaf");
+  const date = page.locator('[data-field="published_at"]');
+  const category = page.getByRole("group", { name: "Category", exact: true });
+  const tops = async () => [
+    (await date.boundingBox())?.y ?? 0,
+    (await category.boundingBox())?.y ?? 0,
+  ];
+
+  const [left, right] = await tops();
+  expect(right).toBe(left);
+  // A shared field has a globe, which the end of the form explains.
+  await expect(date.locator('[data-icon="globe"]')).toBeVisible();
+  await expect(page.getByText("Shared with all sites in Oxleaf Demo.").last()).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [above, below] = await tops();
+  expect(below).toBeGreaterThan(above ?? 0);
+});
