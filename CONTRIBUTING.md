@@ -63,7 +63,7 @@ pnpm build
 ## Checks
 
 CI runs these checks on every pull request, with the Rust tests on SQLite and PostgreSQL, and must
-be green before a merge. On a pull request from a fork, CI starts once a maintainer approves the run.
+be green before a merge. On your first pull request, CI starts once a maintainer approves the run.
 
 Running checks yourself is a good idea, because you find a mistake sooner. Run what fits your change;
 you do not need to run them all:
