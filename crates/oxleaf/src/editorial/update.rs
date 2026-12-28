@@ -17,7 +17,7 @@ use crate::audit::{AuditTargetDraft, TargetKind};
 use crate::auth::LeafAction;
 use crate::delivery::redirects::Recorded;
 use crate::id::{LeafId, RevisionId};
-use crate::schema::{Applied, Fields, SchemaDescription};
+use crate::schema::{Applied, SchemaDescription};
 use crate::site::follow::{SyncOutcome, sync_sites};
 use crate::site::shared::{WriteContext, changed_shared_paths};
 use crate::site::tree;
@@ -268,10 +268,7 @@ impl UpdateLeaf {
         let content_type = &target.summary.content_type;
         match &target.document {
             Some(document) => {
-                let mut after: Fields = document.fields.clone();
-                for (key, value) in input {
-                    after.insert(key.clone(), value.clone());
-                }
+                let after = schema.patched(content_type, &document.fields, input);
                 !changed_shared_paths(schema, content_type, &document.fields, &after).is_empty()
             }
             None => schema.shared_keys(content_type).iter().any(|key| {

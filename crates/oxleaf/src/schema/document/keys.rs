@@ -33,6 +33,37 @@ impl SchemaDescription {
         Some(value)
     }
 
+    /// `stored` with the fields of `input` put in, as `apply` reads a patch: inside an embedded
+    /// struct a member the input leaves out keeps its stored value, and every other field is
+    /// replaced whole. Nothing is checked or normalized.
+    pub(crate) fn patched(&self, content_type: &str, stored: &Fields, input: &Fields) -> Fields {
+        let fields = self
+            .content_type(content_type)
+            .map_or(&[][..], |def| def.fields.as_slice());
+        self.patch(fields, stored, input)
+    }
+
+    fn patch(&self, fields: &[FieldDef], stored: &Fields, input: &Fields) -> Fields {
+        let mut patched = stored.clone();
+        for (handle, value) in input {
+            let group = fields
+                .iter()
+                .find(|field| field.handle == *handle)
+                .and_then(|field| match &field.kind {
+                    FieldKind::Struct { group } => Some(self.group_fields(group)),
+                    _ => None,
+                });
+            let value = match (group, stored.get(handle), value) {
+                (Some(fields), Some(Value::Object(stored)), Value::Object(input)) => {
+                    Value::Object(self.patch(fields, stored, input))
+                }
+                _ => value.clone(),
+            };
+            patched.insert(handle.clone(), value);
+        }
+        patched
+    }
+
     fn keys(&self, content_type: &str, pick: fn(&FieldDef) -> bool) -> Vec<FieldKey<'_>> {
         let mut keys = Vec::new();
         if let Some(def) = self.content_type(content_type) {
@@ -71,5 +102,54 @@ impl SchemaDescription {
                 groups.pop();
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::prelude::*;
+    use crate::schema::Fields;
+
+    #[derive(ContentType)]
+    struct Walk {
+        #[field(required)]
+        title: String,
+        facts: Facts,
+        #[shared]
+        link: Option<Link>,
+    }
+
+    #[derive(FieldGroup)]
+    struct Facts {
+        #[shared]
+        distance: Option<i64>,
+        station: String,
+    }
+
+    fn fields(value: Value) -> Fields {
+        value.as_object().cloned().expect("an object")
+    }
+
+    #[test]
+    fn a_patch_keeps_what_a_struct_leaves_out_and_replaces_every_other_value() {
+        let schema = crate::testing::describe(&crate::testing::registration(|ox| {
+            ox.content_type::<Walk>();
+        }))
+        .expect("a valid schema");
+        let stored = fields(json!({
+            "title": "Pass", "facts": { "distance": 13, "station": "A" },
+            "link": { "type": "url", "url": "https://a.test", "text": "A" },
+        }));
+        let patched = |input| Value::Object(schema.patched("walk", &stored, &fields(input)));
+
+        assert_eq!(
+            patched(json!({ "facts": { "station": "B" } }))["facts"],
+            json!({ "distance": 13, "station": "B" })
+        );
+        assert_eq!(patched(json!({ "facts": null }))["facts"], json!(null));
+        let link = json!({ "type": "url", "url": "https://a.test" });
+        assert_eq!(patched(json!({ "link": link.clone() }))["link"], link);
     }
 }
