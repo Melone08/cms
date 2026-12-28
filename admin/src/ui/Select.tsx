@@ -18,6 +18,8 @@ export function Select<V extends string>({
   disabled,
   hideLabel = false,
   compact = false,
+  narrow = false,
+  valueText,
   icon,
 }: {
   label: string;
@@ -29,6 +31,10 @@ export function Select<V extends string>({
   hideLabel?: boolean;
   /** Small, with a muted label, and as wide as its place: the sides of a comparison. */
   compact?: boolean;
+  /** No wider than its value needs, in a toolbar with little room. */
+  narrow?: boolean;
+  /** Shows instead of the chosen option's label: what a filter filters by while it is off. */
+  valueText?: string | undefined;
   /** Stands before the value. */
   icon?: LucideIcon;
 }) {
@@ -58,17 +64,17 @@ export function Select<V extends string>({
           className={clsx(
             FIELD,
             "flex items-center justify-between gap-3",
-            compact ? "w-full min-w-0" : "min-w-48",
+            compact ? "w-full min-w-0" : narrow ? "min-w-33" : "min-w-48",
             // Without its label it stands in a toolbar, at the height of the buttons beside it.
             hideLabel || compact ? "h-control" : "h-field",
           )}
         >
           {icon === undefined ? (
-            <Base.Value className={compact ? "truncate" : undefined} />
+            <Base.Value className={compact ? "truncate" : undefined}>{valueText}</Base.Value>
           ) : (
             <span className="flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
               <Icon icon={icon} name="value" />
-              <Base.Value className="truncate" />
+              <Base.Value className="truncate">{valueText}</Base.Value>
             </span>
           )}
           <Base.Icon className="text-muted">

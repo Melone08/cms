@@ -443,7 +443,8 @@ test("AC-TRASH-12 a restored asset gets its folder, its alt text and its URL bac
   expect(url).toMatch(/^https?:\/\//);
   expect((await request.get(url)).status()).toBe(200);
 
-  await page.getByRole("button", { name: "Delete asset" }).click();
+  await page.getByRole("button", { name: "Actions for unused-banner.webp" }).click();
+  await page.getByRole("menuitem", { name: "Delete asset" }).click();
   await page
     .getByRole("alertdialog", { name: "Move unused-banner.webp to the trash?" })
     .getByRole("button", { name: "Move to trash" })

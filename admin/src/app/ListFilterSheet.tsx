@@ -13,8 +13,8 @@ export interface ListFilter {
   options: readonly SelectOption<string>[];
 }
 
-/** How the two directions of a sort read: a date, a text, or anything else. */
-export type SortKind = "date" | "text" | "other";
+/** How the two directions of a sort read: a date, a text, a size, or anything else. */
+export type SortKind = "date" | "text" | "size" | "other";
 
 export interface SortColumn {
   value: string;
@@ -32,6 +32,12 @@ function orderOptions(kind: SortKind): SelectOption<"ascending" | "descending">[
     return [
       { value: "descending", label: t("list.order.newest") },
       { value: "ascending", label: t("list.order.oldest") },
+    ];
+  }
+  if (kind === "size") {
+    return [
+      { value: "descending", label: t("list.order.largest") },
+      { value: "ascending", label: t("list.order.smallest") },
     ];
   }
   return [

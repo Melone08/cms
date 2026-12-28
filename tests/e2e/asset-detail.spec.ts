@@ -14,12 +14,10 @@ function toast(page: Page, text: string): Locator {
   return page.getByRole("region", { name: "Notifications" }).getByText(text, { exact: true });
 }
 
-/** The links of the list that follows the heading "Used in ({n})". */
-function usedIn(page: Page, n: number): Locator {
-  return page
-    .getByRole("heading", { level: 2, name: `Used in (${String(n)})` })
-    .locator("xpath=following-sibling::ul[1]")
-    .getByRole("link");
+/** Chooses "Delete asset" in the menu of the file. */
+async function chooseDelete(page: Page, filename: string): Promise<void> {
+  await page.getByRole("button", { name: `Actions for ${filename}` }).click();
+  await page.getByRole("menuitem", { name: "Delete asset" }).click();
 }
 
 test("AC-ADET-01 the detail shows the focal point, the alt text per site and the crop previews", async ({
@@ -40,11 +38,7 @@ test("AC-ADET-01 the detail shows the focal point, the alt text per site and the
     "Snowy mountains at sunrise",
   );
   const captions = page.getByRole("figure").locator("figcaption");
-  await expect(captions).toHaveText([
-    "card (600 × 400)",
-    "square (400 × 400)",
-    "wide (1200 × 500)",
-  ]);
+  await expect(captions).toHaveText(["card 600 × 400", "square 400 × 400", "wide 1200 × 500"]);
 });
 
 test("AC-ADET-02 Used in lists one link per leaf and site with its field paths", async ({
@@ -53,7 +47,8 @@ test("AC-ADET-02 Used in lists one link per leaf and site with its field paths",
   await loginAs(page, "ada");
   await openDetail(page, HERO, "hero-mountains.jpg");
 
-  await expect(usedIn(page, 5)).toHaveText([
+  await page.getByRole("button", { name: "Used in 5 places" }).click();
+  await expect(page.getByRole("dialog", { name: "File usage" }).getByRole("link")).toHaveText([
     "About us · English · Blocks › Hero › Image",
     "Over ons · Nederlands · Blocks › Hero › Image",
     "Hello Oxleaf · English · Hero image",
@@ -76,7 +71,7 @@ test("AC-ADET-03 the focal point moves with the arrow keys and is saved", async 
 
   await expect(x).toHaveValue("53");
   await expect(y).toHaveValue("50");
-  const card = page.getByRole("figure").filter({ hasText: "card (600 × 400)" }).locator("img");
+  const card = page.getByRole("figure").filter({ hasText: "card 600 × 400" }).locator("img");
   await expect(card).toHaveCSS("object-position", "53% 50%");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(toast(page, "Asset saved")).toBeVisible();
@@ -133,10 +128,10 @@ test("AC-ADET-07 deleting a used asset is refused with the places that use it", 
   await loginAs(page, "ada");
   await openDetail(page, HERO, "hero-mountains.jpg");
 
-  await page.getByRole("button", { name: "Delete asset" }).click();
+  await chooseDelete(page, "hero-mountains.jpg");
 
   const dialog = page.getByRole("alertdialog", { name: "hero-mountains.jpg can't be deleted" });
-  await expect(dialog).toContainText("It's used in 5 places. Remove it there first.");
+  await expect(dialog).toContainText("Remove it from these 5 places first.");
   await expect(dialog.getByRole("button")).toHaveText(["Close"]);
   await expect(dialog.getByRole("link")).toHaveCount(5);
 });
@@ -146,14 +141,13 @@ test("AC-ADET-09 a user without assets.delete has no Delete asset", async ({ pag
   await openDetail(page, OFFICE, "office.png");
 
   await expect(page.getByRole("textbox", { name: "English (Oxleaf Demo)" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Delete asset" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions for office.png" })).toHaveCount(0);
 });
 
 test("AC-ADET-10 an unused asset says it is not used anywhere", async ({ page }) => {
   await loginAs(page, "ada");
   await openDetail(page, OFFICE, "office.png");
 
-  await expect(page.getByRole("heading", { level: 2, name: "Used in (0)" })).toBeVisible();
   await expect(page.getByText("Not used anywhere.", { exact: true })).toBeVisible();
 });
 
@@ -207,7 +201,7 @@ test("AC-ADET-08 Delete asset moves an unused asset to the trash", async ({ page
   await loginAs(page, "ada");
   await openDetail(page, `/admin/assets/${ids["asset.unusedBanner"] ?? ""}`, "unused-banner.webp");
 
-  await page.getByRole("button", { name: "Delete asset" }).click();
+  await chooseDelete(page, "unused-banner.webp");
   await page
     .getByRole("alertdialog", { name: "Move unused-banner.webp to the trash?" })
     .getByRole("button", { name: "Move to trash" })

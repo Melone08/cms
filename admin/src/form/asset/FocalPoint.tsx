@@ -1,8 +1,10 @@
-import { useId, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { RotateCcw } from "lucide-react";
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { t } from "../../i18n";
 import { formatDimensions } from "../../i18n/format";
 import { Button } from "../../ui/Button";
 import { FIELD } from "../../ui/field";
+import { Icon } from "../../ui/Icon";
 import type { FocalPoint } from "./model";
 
 /** A named transform as the crop previews show it: its handle and declared size. */
@@ -16,9 +18,10 @@ const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
 
 /**
  * The focal point editor: the image in a group "Focal point", where a click sets the point and the
- * marker "Move focal point" moves by 1 percentage point per arrow key (10 with Shift); the inputs
- * "Focal point X (%)" and "Focal point Y (%)"; "Reset focal point"; and one crop preview per named
- * transform, positioned by the point. When `src` fails to load, the image is `fallbackSrc`.
+ * marker "Move focal point" can be dragged and moves by 1 percentage point per arrow key (10 with
+ * Shift); the inputs "Focal point X (%)" and "Focal point Y (%)"; "Reset focal point"; and one crop
+ * preview per named transform, positioned by the point. When `src` fails to load, the image is
+ * `fallbackSrc`.
  */
 export function FocalPointEditor({
   src,
@@ -41,6 +44,7 @@ export function FocalPointEditor({
   previews: readonly CropPreview[];
 }) {
   const id = useId();
+  const image = useRef<HTMLImageElement>(null);
   // The `src` that failed to load; a new `src` is tried again.
   const [failed, setFailed] = useState<string | null>(null);
   const shown =
@@ -49,9 +53,9 @@ export function FocalPointEditor({
     onChange({ x: clamp(x), y: clamp(y) });
   };
 
-  const onClick = (event: MouseEvent<HTMLImageElement>) => {
-    if (disabled) return;
-    const box = event.currentTarget.getBoundingClientRect();
+  const setAt = (event: Pick<MouseEvent, "clientX" | "clientY">) => {
+    const box = image.current?.getBoundingClientRect();
+    if (disabled || box === undefined) return;
     set(
       ((event.clientX - box.left) / box.width) * 100,
       ((event.clientY - box.top) / box.height) * 100,
@@ -73,17 +77,18 @@ export function FocalPointEditor({
   };
 
   const number = (axis: "x" | "y", label: string) => (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-50 min-w-0 flex-col gap-[7px] max-xl:flex-1">
       <label htmlFor={`${id}-${axis}`} className="text-base font-medium text-text">
-        {label}
+        {t("asset.focalAxis", { axis: axis.toUpperCase() })}
       </label>
       <input
         id={`${id}-${axis}`}
         type="number"
+        aria-label={label}
         min={0}
         max={100}
         step={1}
-        disabled={disabled}
+        readOnly={disabled}
         value={value[axis]}
         onChange={(event) => {
           const parsed = Number.parseInt(event.target.value, 10);
@@ -91,59 +96,87 @@ export function FocalPointEditor({
           if (axis === "x") set(parsed, value.y);
           else set(value.x, parsed);
         }}
-        className={`${FIELD} h-field w-24`}
+        className={`${FIELD} h-field w-full read-only:border-transparent read-only:bg-surface-sunken`}
       />
     </div>
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label={t("asset.focalPoint")} className="relative inline-block">
-        <img
-          src={shown}
-          alt={alt}
-          onClick={onClick}
-          onError={() => {
-            if (shown === src) setFailed(src);
-          }}
-          className="block max-h-96 max-w-full cursor-crosshair rounded-md"
-        />
-        <button
-          type="button"
-          aria-label={t("asset.moveFocal")}
-          disabled={disabled}
-          onKeyDown={onKey}
-          className="absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-on-accent bg-accent shadow-overlay"
-          style={{ left: `${String(value.x)}%`, top: `${String(value.y)}%` }}
-        />
+      <div className="flex justify-center bg-bg">
+        <div role="group" aria-label={t("asset.focalPoint")} className="relative">
+          <img
+            ref={image}
+            src={shown}
+            alt={alt}
+            onClick={setAt}
+            onError={() => {
+              if (shown === src) setFailed(src);
+            }}
+            className={`block max-h-104 max-w-full ${disabled ? "" : "cursor-crosshair"}`}
+          />
+          <button
+            type="button"
+            aria-label={t("asset.moveFocal")}
+            disabled={disabled}
+            onKeyDown={onKey}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) setAt(event);
+            }}
+            // The ring is white on a dark line, so it shows on every picture and in both themes.
+            className="absolute flex size-[34px] -translate-1/2 cursor-move touch-none items-center justify-center rounded-full border-2 border-[white] bg-[rgb(22_20_20/0.18)] shadow-[0_0_0_1px_rgb(0_0_0/0.4)] disabled:cursor-default"
+            style={{ left: `${String(value.x)}%`, top: `${String(value.y)}%` }}
+          >
+            <span className="size-[7px] rounded-full bg-[white]" />
+          </button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-md font-medium text-text">{t("asset.focalPoint")}</h2>
+        {disabled ? null : (
+          <Button
+            variant="link"
+            className="text-muted! hover:text-text!"
+            aria-label={t("asset.focalReset")}
+            onClick={() => {
+              set(50, 50);
+            }}
+          >
+            {t("asset.focalResetShort")}
+            <Icon icon={RotateCcw} name="rotate-ccw" />
+          </Button>
+        )}
+      </div>
+      <div className="flex items-end gap-3.5">
         {number("x", t("asset.focalX"))}
         {number("y", t("asset.focalY"))}
-        <Button
-          disabled={disabled}
-          onClick={() => {
-            set(50, 50);
-          }}
-        >
-          {t("asset.focalReset")}
-        </Button>
+        {disabled ? null : (
+          <p className="flex min-h-field min-w-0 flex-1 items-center pl-4 text-sm text-muted max-xl:hidden">
+            {t("asset.focalHint")}
+          </p>
+        )}
       </div>
       {previews.length === 0 ? null : (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-6 border-t border-border-default pt-4.5 max-md:gap-3.5 max-md:pt-3.5">
           {previews.map((preview) => (
-            <figure key={preview.handle} className="flex w-40 flex-col gap-1">
+            <figure key={preview.handle} className="flex min-w-0 flex-col gap-1">
               <img
                 src={previewSrc}
                 alt=""
-                className="w-full rounded-sm object-cover"
+                className="h-28 max-w-full bg-bg object-cover max-md:h-15"
                 style={{
                   aspectRatio: `${String(preview.width)} / ${String(preview.height)}`,
                   objectPosition: `${String(value.x)}% ${String(value.y)}%`,
                 }}
               />
-              <figcaption className="text-sm text-muted">
-                {`${preview.handle} (${formatDimensions(preview.width, preview.height)})`}
+              <figcaption className="flex flex-col gap-1 text-xs text-muted">
+                <span className="inline-block text-sm font-medium text-body first-letter:uppercase">
+                  {preview.handle}
+                </span>{" "}
+                <span>{formatDimensions(preview.width, preview.height)}</span>
               </figcaption>
             </figure>
           ))}

@@ -1,5 +1,6 @@
 import { Combobox as Base } from "@base-ui/react/combobox";
-import { ChevronsUpDown } from "lucide-react";
+import { clsx } from "clsx";
+import { ChevronsUpDown, type LucideIcon } from "lucide-react";
 import { useId, useRef, type ReactNode, type Ref } from "react";
 import { FIELD } from "./field";
 import { Icon } from "./Icon";
@@ -25,6 +26,7 @@ export function Combobox({
   emptyText,
   busy = false,
   inputRef,
+  icon,
 }: {
   label: string;
   options: readonly ComboboxOption[];
@@ -38,6 +40,8 @@ export function Combobox({
   busy?: boolean;
   /** The text input, for a caller that moves the focus to it. */
   inputRef?: Ref<HTMLInputElement>;
+  /** Stands before the text. */
+  icon?: LucideIcon;
 }) {
   const id = useId();
   const emptyRef = useRef<HTMLDivElement>(null);
@@ -67,6 +71,11 @@ export function Combobox({
           {label}
         </label>
         <span className="relative flex items-center">
+          {icon === undefined ? null : (
+            <span className="pointer-events-none absolute left-3 text-muted">
+              <Icon icon={icon} name="value" />
+            </span>
+          )}
           <Base.Input
             ref={inputRef}
             id={id}
@@ -84,7 +93,7 @@ export function Combobox({
               event.preventDefault();
               button.focus();
             }}
-            className={`${FIELD} h-field w-full pr-9`}
+            className={clsx(FIELD, "h-field w-full pr-9", icon !== undefined && "pl-9.5")}
           />
           <span className="pointer-events-none absolute right-3 text-muted">
             <Icon icon={ChevronsUpDown} name="chevrons-up-down" />

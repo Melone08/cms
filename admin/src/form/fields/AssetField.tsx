@@ -267,7 +267,6 @@ export function AssetField(props: FieldProps) {
         <Suspense fallback={null}>
           <AltSlideOver
             asset={altFor}
-            title={altFor === null ? "" : nameOf(altFor)}
             onClose={() => {
               setAltFor(null);
             }}

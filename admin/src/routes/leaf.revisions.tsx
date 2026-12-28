@@ -7,6 +7,8 @@ import {
   Image,
   LayoutList,
   Link2,
+  Minus,
+  Plus,
   RotateCcw,
   Tags,
   TextAlignStart,
@@ -14,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useAdminRouter } from "../app/adminRouter";
+import { AssetThumb } from "../app/AssetThumb";
 import { failureHandler } from "../app/failure";
 import { accessOf, holds, type LeafDoc } from "../app/leafDoc";
 import { revisionEvent } from "../app/revisionEvent";
@@ -24,7 +27,7 @@ import { useData } from "../data/context";
 import type { ReadRevisionListOutput } from "../data/contract.gen";
 import { contentTypeOf, siteOf, useSchema, type SchemaDescription } from "../data/schema";
 import { useSessionStore } from "../data/session";
-import type { FieldDiff } from "../form/compare";
+import type { DiffItem, FieldDiff } from "../form/compare";
 import { createRefStore, type RefSeed } from "../form/refs";
 import type { Fields } from "../form/types";
 import { t, tEnum, useLanguage, type Language } from "../i18n";
@@ -96,6 +99,63 @@ function Parts({ parts, keep }: { parts: readonly Part[]; keep: "del" | "ins" })
   });
 }
 
+/**
+ * The files or tags of one side. A tag the other side does not have is marked; so is a file among
+ * several, while of a single one the two pictures say it.
+ */
+function Items({
+  items,
+  other,
+  keep,
+}: {
+  items: readonly DiffItem[];
+  other: readonly DiffItem[];
+  keep: "del" | "ins";
+}) {
+  const Tag = keep;
+  const changed = keep === "del" ? DELETED : INSERTED;
+  return (
+    <span className={clsx("flex", items[0]?.file ? "flex-col gap-2.5" : "flex-wrap gap-1.5")}>
+      {items.map((item, index) => {
+        const same = other.some((entry) => entry.key === item.key);
+        const key = `${item.key}-${String(index)}`;
+        if (item.file !== undefined) {
+          const plain = items.length < 2 && other.length < 2;
+          return (
+            <span key={key} className="flex items-center gap-3">
+              <AssetThumb
+                url={item.file.thumbnail}
+                alt=""
+                kind={item.file.kind}
+                className="h-13.5 w-19.5 shrink-0 rounded-sm"
+              />
+              <span className="min-w-0">
+                {same ? (
+                  item.text
+                ) : (
+                  <Tag className={plain ? "no-underline" : changed}>{item.text}</Tag>
+                )}
+              </span>
+            </span>
+          );
+        }
+        const chip =
+          "inline-flex items-center gap-[5px] rounded-sm px-2 py-[3px] text-xs font-medium [&>svg]:size-[13px] [&>svg]:shrink-0";
+        return same ? (
+          <span key={key} className={clsx(chip, "bg-surface-sunken text-body")}>
+            {item.text}
+          </span>
+        ) : (
+          <Tag key={key} className={clsx(chip, changed)}>
+            <Icon icon={keep === "del" ? Minus : Plus} name={keep === "del" ? "minus" : "plus"} />
+            {item.text}
+          </Tag>
+        );
+      })}
+    </span>
+  );
+}
+
 const MARKERS = {
   added: { label: "revisions.marker.added", tone: "bg-success-subtle text-success" },
   removed: { label: "revisions.marker.removed", tone: "bg-danger-subtle text-danger" },
@@ -164,6 +224,21 @@ function DiffRows({
         </td>
         <td data-side={sides.to} className={NEW}>
           <Parts parts={diff.parts} keep="ins" />
+        </td>
+      </tr>
+    );
+  }
+  if (diff.kind === "items") {
+    return (
+      <tr className={row}>
+        <th scope="row" className={heading}>
+          {label}
+        </th>
+        <td data-side={sides.from} className={OLD}>
+          <Items items={diff.from} other={diff.to} keep="del" />
+        </td>
+        <td data-side={sides.to} className={NEW}>
+          <Items items={diff.to} other={diff.from} keep="ins" />
         </td>
       </tr>
     );

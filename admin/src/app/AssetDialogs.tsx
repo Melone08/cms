@@ -1,3 +1,4 @@
+import { Folder, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useData } from "../data/context";
 import { AdminError, fieldProblems } from "../data/errors";
@@ -11,10 +12,11 @@ import { Button } from "../ui/Button";
 import { Combobox, type ComboboxOption } from "../ui/Combobox";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
+import { Notice } from "../ui/Notice";
 import { TextInput } from "../ui/TextInput";
 import { useToasts } from "../ui/Toast";
-import { afterReadFailure, readFailure, type ReadFailure } from "./actions";
-import { useAdminRouter } from "./adminRouter";
+import { afterReadFailure, readFailure, runAction, type ReadFailure } from "./actions";
+import { folderLabel } from "./folderLabel";
 import type { FolderRow } from "./FolderTree";
 import { ReadFailureAlert } from "./ReadFailureAlert";
 
@@ -22,6 +24,8 @@ import { ReadFailureAlert } from "./ReadFailureAlert";
 export interface SelectedAsset {
   id: string;
   filename: string;
+  /** Where it is, so that a move can be undone. */
+  folder: string;
 }
 
 /** A folder segment: letters, digits, "-" and "_", 1 to 64 characters. */
@@ -29,15 +33,71 @@ const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The options of a folder combobox: "All assets" for the root, then every folder by path. */
 export function folderOptions(folders: readonly FolderRow[]): ComboboxOption[] {
-  return [
-    { value: "", label: t("assets.allAssets") },
-    ...folders.map((folder) => ({ value: folder.path, label: folder.path })),
-  ];
+  return ["", ...folders.map((folder) => folder.path)].map((path) => ({
+    value: path,
+    label: folderLabel(path),
+  }));
 }
 
-/** How a folder is named in a message: its path, or "All assets" for the root. */
-export function folderLabel(path: string): string {
-  return path === "" ? t("assets.allAssets") : path;
+/** Runs `back` for each asset, as the "Undo" of a toast, and says whether it worked. */
+function useUndo(): (
+  assets: readonly SelectedAsset[],
+  back: (asset: SelectedAsset) => Promise<unknown>,
+) => { label: string; onClick: () => void } {
+  const toasts = useToasts();
+  return (assets, back) => ({
+    label: t("field.undo"),
+    onClick: () => {
+      void runBulk(assets, back).then((result) => {
+        if (result.failed.length > 0) toasts.error(t("error.actionFailed"));
+        else toasts.success(t("assets.undone"));
+      });
+    },
+  });
+}
+
+/** Moves assets to a folder, one after the other, with a toast that can undo it. */
+export function useMoveAssets(): (
+  assets: readonly SelectedAsset[],
+  folder: string,
+) => Promise<void> {
+  const data = useData();
+  const toasts = useToasts();
+  const undo = useUndo();
+  return async (assets, folder) => {
+    // The assets that got another name, since theirs was taken in the folder.
+    const renamed = new Map<string, string>();
+    const result = await runBulk(assets, async (asset) => {
+      const moved = await data.dispatch("asset_move", { asset: asset.id, folder });
+      if (typeof moved.renamed_from === "string") renamed.set(asset.id, moved.renamed_from);
+    });
+    if (result.succeeded.length > 0) {
+      toasts.success(
+        t("assets.move.done", { n: result.succeeded.length, folder: folderLabel(folder) }),
+        undo(result.succeeded, async (asset) => {
+          const back = await data.dispatch("asset_move", { asset: asset.id, folder: asset.folder });
+          const filename = renamed.get(asset.id);
+          if (filename === undefined) return;
+          await data.dispatch("asset_update", {
+            asset: asset.id,
+            filename,
+            base_version: back.asset.version,
+          });
+        }),
+      );
+    }
+    if (result.failed.length > 0) toasts.error(t("error.actionFailed"));
+  };
+}
+
+/** The "Undo" of assets that went to the trash. */
+export function useRestoreAssets(): (assets: readonly SelectedAsset[]) => {
+  label: string;
+  onClick: () => void;
+} {
+  const data = useData();
+  const undo = useUndo();
+  return (assets) => undo(assets, (asset) => data.dispatch("asset_restore", { asset: asset.id }));
 }
 
 /**
@@ -63,6 +123,7 @@ export function NewFolderDialog({
         if (!next) onClose();
       }}
       title={t("assets.newFolder")}
+      closeButton
       initialFocus={inputRef}
     >
       {open ? (
@@ -140,7 +201,7 @@ function NewFolderForm({
         }}
       />
       <DialogActions>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" onClick={onClose}>
           {t("common.cancel")}
         </Button>
         <Button type="submit" variant="primary" busy={busy}>
@@ -168,8 +229,7 @@ export function MoveAssetsDialog({
   onClose: () => void;
   onMoved: () => void;
 }) {
-  const data = useData();
-  const toasts = useToasts();
+  const moveAssets = useMoveAssets();
   // The dialog is mounted when it opens: the selection of that moment.
   const [assets] = useState(selected);
   const [target, setTarget] = useState<ComboboxOption | null>(null);
@@ -178,16 +238,8 @@ export function MoveAssetsDialog({
   const move = async () => {
     if (busy || target === null) return;
     setBusy(true);
-    const result = await runBulk(assets, (asset) =>
-      data.dispatch("asset_move", { asset: asset.id, folder: target.value }),
-    );
+    await moveAssets(assets, target.value);
     setBusy(false);
-    if (result.succeeded.length > 0) {
-      toasts.success(
-        t("assets.move.done", { n: result.succeeded.length, folder: folderLabel(target.value) }),
-      );
-    }
-    if (result.failed.length > 0) toasts.error(t("error.actionFailed"));
     onMoved();
   };
 
@@ -197,19 +249,19 @@ export function MoveAssetsDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={t("assets.move.title")}
+      title={t("assets.move.title", { n: assets.length })}
+      closeButton
     >
       <div className="flex flex-col gap-4">
         <Combobox
           label={t("assets.col.folder")}
+          icon={Folder}
           options={folderOptions(folders)}
           value={target}
           onValueChange={setTarget}
         />
         <DialogActions>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button
             variant="primary"
             busy={busy}
@@ -227,10 +279,10 @@ export function MoveAssetsDialog({
 }
 
 /**
- * "Delete" in the bulk bar: moves the selected assets to the trash. It keeps the selection it
- * opened with, whatever its parent renders meanwhile. Assets in use are listed with "Can't delete:
- * used in {n} places" and skipped, as are assets whose usage read is refused, with the refusal's
- * text; while the usages of an asset failed for a transient reason, it is unknown, not unused, and
+ * "Delete" in the bulk bar and in the menu of a file: moves the assets to the trash, with a toast
+ * that can undo it. It keeps the selection it opened with, whatever its parent renders meanwhile.
+ * Assets in use are listed with the number of places and skipped, as are assets whose usage read is
+ * refused, with the refusal's text; while the usages of an asset failed for a transient reason, it is unknown, not unused, and
  * "Move to trash" waits for "Try again" (admin-architecture 11.1).
  */
 export function BulkTrashAssetsDialog({
@@ -247,7 +299,7 @@ export function BulkTrashAssetsDialog({
   const data = useData();
   const session = useSessionStore();
   const toasts = useToasts();
-  const router = useAdminRouter();
+  const restore = useRestoreAssets();
   // The dialog is mounted when it opens: the selection of that moment.
   const [assets] = useState(selected);
   // The usages of each asset, or why they could not be read.
@@ -309,6 +361,16 @@ export function BulkTrashAssetsDialog({
     .find((held): held is ReadFailure => typeof held === "object" && held.retry);
   const unknown = transient !== undefined;
   const deletable = assets.filter((asset) => usedIn?.get(asset.id) === 0);
+  /** The files that stay, each with why. */
+  const staying = assets.flatMap((asset) => {
+    const held = usedIn?.get(asset.id);
+    if (held === undefined || held === 0) return [];
+    if (typeof held === "number") {
+      return [{ asset, used: true, why: t("asset.usedCount", { n: held }) }];
+    }
+    return held.retry ? [] : [{ asset, used: false, why: held.text }];
+  });
+  const used = staying.filter((entry) => entry.used);
 
   const remove = async () => {
     if (busy) return;
@@ -318,12 +380,10 @@ export function BulkTrashAssetsDialog({
     );
     setBusy(false);
     if (result.succeeded.length > 0) {
-      toasts.success(t("list.bulkTrash.done", { k: result.succeeded.length }), {
-        label: t("trash.view"),
-        onClick: () => {
-          void router.navigate("/admin/trash");
-        },
-      });
+      toasts.success(
+        t("list.bulkTrash.done", { k: result.succeeded.length }),
+        restore(result.succeeded),
+      );
     }
     if (result.failed.length > 0) toasts.error(t("error.actionFailed"));
     onDone();
@@ -337,26 +397,27 @@ export function BulkTrashAssetsDialog({
       }}
       title={t("list.bulkTrash.title", { n: assets.length })}
       description={t("assets.bulkTrash.text")}
+      closeButton
       initialFocus={cancelRef}
       body={
         <div className="flex flex-col gap-3">
-          <ul aria-busy={usedIn === null ? true : undefined} className="flex flex-col gap-2">
-            {assets.map((asset) => {
-              const count = usedIn?.get(asset.id);
-              return (
-                <li key={asset.id} className="flex flex-col">
-                  <span className="text-base font-medium text-text">{asset.filename}</span>
-                  {typeof count === "number" && count > 0 ? (
-                    <span className="text-sm text-danger">
-                      {t("list.bulkTrash.skipped", { n: count })}
-                    </span>
-                  ) : typeof count === "object" && !count.retry ? (
-                    <span className="text-sm text-danger">{count.text}</span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          {usedIn === null ? <p aria-busy="true" /> : null}
+          {staying.length === 0 ? null : (
+            <Notice tone="warning" icon={TriangleAlert}>
+              {used.length === 0 ? null : (
+                <p className="font-medium text-warning">
+                  {t("assets.bulkTrash.inUse", { n: used.length })}
+                </p>
+              )}
+              <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto pt-1 text-sm text-body">
+                {staying.map(({ asset, why }) => (
+                  <li key={asset.id} className="wrap-anywhere">
+                    {`${asset.filename} · ${why}`}
+                  </li>
+                ))}
+              </ul>
+            </Notice>
+          )}
           {transient === undefined ? null : (
             <ReadFailureAlert
               failure={transient}
@@ -380,6 +441,62 @@ export function BulkTrashAssetsDialog({
         }}
       >
         {t("common.moveToTrash")}
+      </Button>
+    </AlertDialog>
+  );
+}
+
+/** "Delete folder {folder}?", for an empty folder: folders have no trash. */
+export function DeleteFolderDialog({
+  folder,
+  onClose,
+  onDeleted,
+}: {
+  folder: string;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const data = useData();
+  const session = useSessionStore();
+  const toasts = useToasts();
+  const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    const done = await runAction({
+      data,
+      session,
+      toasts,
+      perform: () => data.dispatch("folder_delete", { folder }),
+      successText: () => t("assets.folderDeleted", { folder: folderLabel(folder) }),
+    });
+    setBusy(false);
+    if (done === undefined) onClose();
+    else onDeleted();
+  };
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      title={t("assets.deleteFolder.title", { folder: folder.split("/").at(-1) ?? folder })}
+      description={t("assets.deleteFolder.text")}
+      closeButton
+      initialFocus={cancelRef}
+    >
+      <Button ref={cancelRef} onClick={onClose}>
+        {t("common.cancel")}
+      </Button>
+      <Button
+        variant="danger"
+        busy={busy}
+        onClick={() => {
+          void remove();
+        }}
+      >
+        {t("assets.deleteFolder")}
       </Button>
     </AlertDialog>
   );

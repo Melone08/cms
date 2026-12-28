@@ -919,6 +919,7 @@ async fn assets(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, Error> {
                 ("q", "q"),
                 ("type", "type"),
                 ("missing_alt", "missing_alt"),
+                ("sort", "sort"),
             ],
         );
         page(&mut input, request);

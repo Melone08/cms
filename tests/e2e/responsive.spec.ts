@@ -526,3 +526,36 @@ test("AC-RESP-16 the messages of the editor stay in view on every tab and beside
   await update.click();
   await expect(stale).toHaveCount(0);
 });
+
+test("AC-RESP-17 the library and an asset fit a phone, and an edit survives its tabs", async ({
+  page,
+}) => {
+  await loginAs(page, "ada");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const view of ["", "?view=list"]) {
+      await page.goto(`/admin/assets${view}`);
+      await expect(page.getByRole("link", { name: "office.png" })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await expectNoSeriousA11yViolations(page);
+  }
+
+  await page.getByRole("button", { name: "Folder: All assets" }).click();
+  await page.getByRole("treeitem", { name: "team", exact: true }).click();
+  await expect(page).toHaveURL(/folder=images%2Fteam/);
+  await page.getByRole("link", { name: "ada.jpg" }).click();
+  await expect(heading(page)).toHaveText("ada.jpg");
+  await page.getByRole("tab", { name: "Details" }).click();
+  const dutch = page.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" });
+  await dutch.fill("Portret van Ada");
+  await page.getByRole("tab", { name: "Usage" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Used in 2" })).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Asset saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(dutch).toHaveValue("Portret van Ada");
+});

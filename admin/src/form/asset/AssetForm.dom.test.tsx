@@ -537,7 +537,7 @@ test("AC-ASTATE-33 in the alt text slide-over the trashed dialog offers Close, w
   await user.clear(title);
   await user.type(title, "Hello again");
   await user.click(screen.getByRole("button", { name: "Add alt text" }));
-  const slideOver = await screen.findByRole("dialog", { name: "office.png" });
+  const slideOver = await screen.findByRole("dialog", { name: "Edit alt text" });
   await user.type(
     await within(slideOver).findByRole("textbox", { name: "English (Oxleaf Demo)" }),
     "Mountains",
@@ -557,7 +557,7 @@ test("AC-ASTATE-33 in the alt text slide-over the trashed dialog offers Close, w
   await user.click(within(trashed).getByRole("button", { name: "Close" }));
 
   await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "office.png" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Edit alt text" })).toBeNull();
   });
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(steps.slice(before)).toEqual([]);

@@ -385,7 +385,7 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
           to="/admin/assets"
           icon={SCREEN_ICONS.assets}
           collapsed={collapsed}
-          current={isCurrent(name === "assets")}
+          current={isCurrent(name === "assets" || name === "asset.detail")}
         >
           {t("nav.assets")}
         </NavLink>

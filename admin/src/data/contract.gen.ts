@@ -7465,6 +7465,7 @@ export const SCREENS = {
       "q",
       "type",
       "missing_alt",
+      "sort",
       "page"
     ],
     "views": [

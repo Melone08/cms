@@ -1,9 +1,10 @@
-import { ActionBar } from "../app/ActionBar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Ellipsis, Link2, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hasCapability } from "../app/access";
+import { EditorBar } from "../app/ActionBar";
 import { useAdminRouter } from "../app/adminRouter";
-import { AssetThumb } from "../app/AssetThumb";
-import { ScreenHeading } from "../app/ScreenHeading";
+import { useRestoreAssets } from "../app/AssetDialogs";
+import { AssetThumb, fileTypeName } from "../app/AssetThumb";
 import { UsageList, usageLabel } from "../app/UsageList";
 import type { ViewProps } from "../app/views";
 import { useData } from "../data/context";
@@ -11,7 +12,7 @@ import type { ReadAssetUsagesOutput } from "../data/contract.gen";
 import { AdminError } from "../data/errors";
 import { siteOf, useSchema } from "../data/schema";
 import { useSession } from "../data/session";
-import { AssetMetaForm, libraryUrl } from "../form/asset/AssetForm";
+import { AssetConflicts, AssetMetaForm, libraryUrl } from "../form/asset/AssetForm";
 import { FocalPointEditor, type CropPreview } from "../form/asset/FocalPoint";
 import {
   createAssetForm,
@@ -20,13 +21,17 @@ import {
   type AssetDoc,
 } from "../form/asset/model";
 import { useUnsavedGuard } from "../form/guard";
-import { t, tEnum, useLanguage } from "../i18n";
+import { t, useLanguage } from "../i18n";
 import { formatDate, formatDimensions, formatFileSize } from "../i18n/format";
+import { RAIL, useMediaQuery } from "../lib/media";
 import { isShortcut, modalOpen } from "../lib/shortcuts";
 import { actorName } from "../state/conflict";
 import { AlertDialog } from "../ui/AlertDialog";
-import { Button } from "../ui/Button";
-import { Card } from "../ui/Card";
+import { Button, buttonClass } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { Menu } from "../ui/Menu";
+import { TabBar } from "../ui/Tabs";
 import { useToasts } from "../ui/Toast";
 
 type Usages = ReadAssetUsagesOutput.Root;
@@ -45,15 +50,16 @@ export default function View({ props }: ViewProps) {
 /**
  * The links to the leaves that use an asset: "{title} · {site} · {field paths}", the paths labelled
  * by their schema paths, so they render at once without reading any document; the first 20, then
- * "and {count} more".
+ * "and {count} more" for the rest and for the places the user may not view.
  */
-function UsageLinks({ items }: { items: Usages["items"] }) {
+function UsageLinks({ usages: { items, total } }: { usages: Usages }) {
   const schema = useSchema();
   const language = useLanguage();
   const siteName = (handle: string) =>
     (schema === null ? null : siteOf(schema, handle))?.site.name ?? handle;
   return (
     <UsageList
+      total={total}
       entries={items.map((item) => {
         const labels = [
           ...new Set(
@@ -71,6 +77,67 @@ function UsageLinks({ items }: { items: Usages["items"] }) {
     />
   );
 }
+
+/** "Used in" with how many places, and the links to them. */
+function UsedIn({ usages }: { usages: Usages }) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h2 className="flex items-center gap-2.5 text-lg font-semibold text-text">
+        {t("leaf.usedIn")}{" "}
+        <span className="rounded-sm bg-surface-sunken px-2 py-[3px] text-xs font-medium tracking-normal text-body">
+          {usages.total}
+        </span>
+      </h2>
+      {usages.total === 0 ? (
+        <p className="text-base text-muted">{t("asset.notUsed")}</p>
+      ) : (
+        <UsageLinks usages={usages} />
+      )}
+    </section>
+  );
+}
+
+/** What the file is, and who uploaded it. */
+function Info({ asset, action }: { asset: AssetDoc; action: ReactNode }) {
+  const facts = [
+    [t("assets.col.type"), fileTypeName(asset.file_type)],
+    [t("assets.col.size"), formatFileSize(asset.size)],
+    [
+      t("assets.col.dimensions"),
+      asset.width === null || asset.height === null
+        ? t("common.dash")
+        : `${formatDimensions(asset.width, asset.height)} px`,
+    ],
+  ];
+  return (
+    <section className="flex flex-col gap-2.5 border-t border-border-default pt-5">
+      <div className="flex items-center justify-between gap-2.5">
+        <h2 className="text-md font-semibold text-text">{t("asset.info")}</h2>
+        {action}
+      </div>
+      <dl className="flex flex-col gap-2.5">
+        {facts.map(([name, value]) => (
+          <div key={name} className="flex items-center justify-between gap-4">
+            <dt className="text-sm text-muted">{name}</dt>
+            <dd className="text-base font-medium text-body">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-sm text-muted">
+        {t("asset.uploaded", {
+          date: formatDate(asset.created_at),
+          name: actorName(asset.uploaded_by),
+        })}
+      </p>
+    </section>
+  );
+}
+
+const FORM_ID = "asset-form";
+const MORE_ID = "asset-more";
+
+/** The parts of the screen: beside each other, and on a phone one at a time, as tabs. */
+type Part = "image" | "details" | "usage";
 
 function Detail({
   asset,
@@ -113,19 +180,31 @@ function Detail({
   const mayEdit = hasCapability(session, "assets.edit");
   const mayDelete = hasCapability(session, "assets.delete");
 
+  const phone = !useMediaQuery(RAIL);
+  const [part, setPart] = useState<Part>("image");
+  const problems = useAssetFormState(form, (state) => state.problems);
+  const saving = useAssetFormState(form, (state) => state.save === "saving");
+  /** Saves; a problem of a part that is not shown brings that part up. */
+  const save = useCallback(async () => {
+    if (await form.save()) return;
+    const paths = Object.keys(form.getState().problems);
+    if (paths.length > 0)
+      setPart(paths.every((path) => path === "focal_point") ? "image" : "details");
+  }, [form]);
+
   // Mod+S saves, wherever focus is on the screen; a dialog over the screen keeps the key from it.
   useEffect(() => {
     if (!mayEdit) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isShortcut(event, "s")) return;
       event.preventDefault();
-      if (!modalOpen()) void form.save();
+      if (!modalOpen()) void save();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [form, mayEdit]);
+  }, [save, mayEdit]);
 
   const previews: CropPreview[] = useMemo(
     () =>
@@ -143,6 +222,8 @@ function Detail({
     [asset.transforms],
   );
 
+  const [showUsage, setShowUsage] = useState(false);
+  const restore = useRestoreAssets();
   const [deleting, setDeleting] = useState<"confirm" | "blocked" | null>(null);
   // The "can't be deleted" dialog lists the usages of "Used in", unless a refused delete brought
   // newer ones.
@@ -166,13 +247,10 @@ function Detail({
     try {
       await data.dispatch("asset_delete", { asset: asset.id });
       setDeleting(null);
+      // The asset is in the trash: its edits cannot be saved, so nothing guards them.
+      router.setGuard(null);
       await router.navigate(libraryUrl(asset.folder));
-      toasts.success(t("asset.trash.done", { filename: asset.filename }), {
-        label: t("trash.view"),
-        onClick: () => {
-          void router.navigate("/admin/trash");
-        },
-      });
+      toasts.success(t("asset.trash.done", { filename: asset.filename }), restore([asset]));
     } catch (error) {
       if (error instanceof AdminError && error.kind === "in_use") {
         setFresh(await data.read("asset_usages", { asset: asset.id }).catch(() => null));
@@ -196,19 +274,110 @@ function Detail({
   };
 
   const image = asset.kind === "image" && focal !== null;
-  return (
-    <section className="flex flex-col gap-6">
-      <ActionBar className="justify-between">
-        <ScreenHeading title={asset.filename} />
-        {mayDelete ? (
-          <Button variant="danger" onClick={startDelete}>
-            {t("asset.delete")}
-          </Button>
-        ) : null}
-      </ActionBar>
+  const detailProblems = Object.keys(problems).filter((path) => path !== "focal_point").length;
+  const parts: { value: Part; label: string; badge?: string }[] = [
+    { value: "image", label: image ? t("asset.focalPoint") : t("asset.tab.preview") },
+    {
+      value: "details",
+      label: t("asset.tab.details"),
+      ...(detailProblems === 0 ? {} : { badge: String(detailProblems) }),
+    },
+    { value: "usage", label: t("asset.tab.usage") },
+  ];
+  /** A part as the panel of its tab, on a phone; it stays mounted while another one shows. */
+  const panel = (value: Part) =>
+    phone
+      ? {
+          role: "tabpanel",
+          "aria-label": parts.find((entry) => entry.value === value)?.label,
+          hidden: part !== value,
+        }
+      : {};
+  const copy = (full: boolean) => (
+    <Button
+      variant={full ? "secondary" : "link"}
+      className={full ? "flex-1" : undefined}
+      onClick={() => {
+        void copyUrl();
+      }}
+    >
+      {full ? <Icon icon={Copy} name="copy" /> : null}
+      {t("asset.copyUrl")}
+      {full ? null : <Icon icon={Copy} name="copy" />}
+    </Button>
+  );
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div>
+  return (
+    <section className="flex flex-col">
+      <EditorBar
+        title={asset.filename}
+        actions={
+          <>
+            {phone ? (
+              copy(true)
+            ) : usages.total === 0 ? (
+              <span className="px-3 text-base text-muted">{t("asset.notUsed")}</span>
+            ) : (
+              <Button
+                variant="ghost"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setShowUsage(true);
+                }}
+              >
+                <Icon icon={Link2} name="link-2" />
+                {t("asset.usedCount", { n: usages.total })}
+              </Button>
+            )}
+            {mayEdit ? (
+              <Button
+                type="submit"
+                form={FORM_ID}
+                variant="primary"
+                busy={saving}
+                className="order-last max-md:flex-1"
+              >
+                {t("leaf.save")}
+              </Button>
+            ) : null}
+          </>
+        }
+        menu={
+          mayDelete ? (
+            <Menu
+              label={t("assets.folderActions", { folder: asset.filename })}
+              triggerId={MORE_ID}
+              triggerClassName={buttonClass(
+                "ghost",
+                "w-control px-0! data-popup-open:bg-surface-sunken",
+              )}
+              trigger={<Icon icon={Ellipsis} name="ellipsis" size={20} />}
+              sheetTitle={asset.filename}
+              items={[
+                {
+                  label: t("asset.delete"),
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: startDelete,
+                },
+              ]}
+            />
+          ) : null
+        }
+      />
+
+      {phone ? (
+        <TabBar
+          label={asset.filename}
+          value={part}
+          tabs={parts}
+          onValueChange={setPart}
+          className="-mx-gutter border-b border-border-default bg-surface px-gutter"
+        />
+      ) : null}
+
+      <div className="-mx-gutter -mb-gutter flex pb-dock max-lg:flex-col lg:min-h-[calc(100dvh-var(--spacing-header)-var(--bar-height,var(--spacing-bar)))]">
+        <div {...panel("image")} className="min-w-0 flex-1 px-gutter py-6.5 max-md:py-4">
           {image ? (
             <FocalPointEditor
               // The screen's bounded preview, sharp at density 2: the original can be 50 MB.
@@ -229,66 +398,48 @@ function Detail({
               url={asset.thumbnail_url}
               alt={asset.filename}
               kind={asset.kind}
-              className="h-48 w-full rounded-md"
+              badge={fileTypeName(asset.file_type)}
+              large
+              className="h-104 w-full object-contain max-md:h-58"
             />
           )}
         </div>
 
-        <div className="flex flex-col gap-6">
-          <AssetMetaForm
-            form={form}
-            idPrefix="asset"
-            exit={t("conflict.trashed.goTo", { panel: t("nav.assets") })}
-            onExit={() => {
-              // The asset is in the trash: its edits cannot be saved, so nothing guards them.
-              router.setGuard(null);
-              void router.navigate(libraryUrl(asset.folder));
-            }}
-          />
-
-          <Card className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-text">{t("asset.info")}</h2>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-base">
-              <dt className="text-muted">{t("assets.col.type")}</dt>
-              <dd className="text-text">{tEnum("asset.type", asset.kind)}</dd>
-              <dt className="text-muted">{t("assets.col.size")}</dt>
-              <dd className="text-text">{formatFileSize(asset.size)}</dd>
-              <dt className="text-muted">{t("assets.col.dimensions")}</dt>
-              <dd className="text-text">
-                {asset.width === null || asset.height === null
-                  ? "—"
-                  : formatDimensions(asset.width, asset.height)}
-              </dd>
-            </dl>
-            <p className="text-sm text-muted">
-              {t("asset.uploaded", {
-                date: formatDate(asset.created_at),
-                name: actorName(asset.uploaded_by),
-              })}
-            </p>
-            <div>
-              <Button
-                onClick={() => {
-                  void copyUrl();
-                }}
-              >
-                {t("asset.copyUrl")}
-              </Button>
-            </div>
-          </Card>
-
-          <div className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-text">
-              {t("assets.usedIn", { n: usages.total })}
-            </h2>
-            {usages.total === 0 ? (
-              <p className="text-base text-muted">{t("asset.notUsed")}</p>
-            ) : (
-              <UsageLinks items={usages.items} />
-            )}
+        <div className="flex shrink-0 flex-col gap-4 border-border-default bg-surface-subtle px-gutter py-6 max-lg:border-t max-md:border-t-0 max-md:bg-surface max-md:py-4 lg:w-90 lg:border-l lg:px-6 xl:w-112.5 xl:px-7">
+          <div {...panel("details")}>
+            <AssetMetaForm
+              form={form}
+              id={FORM_ID}
+              onSubmit={() => {
+                void save();
+              }}
+            />
+          </div>
+          <div {...panel("usage")} className="flex flex-col gap-5">
+            {phone ? <UsedIn usages={usages} /> : null}
+            <Info asset={asset} action={phone ? null : copy(false)} />
           </div>
         </div>
       </div>
+
+      <AssetConflicts
+        form={form}
+        exit={t("conflict.trashed.goTo", { panel: t("nav.assets") })}
+        onExit={() => {
+          // The asset is in the trash: its edits cannot be saved, so nothing guards them.
+          router.setGuard(null);
+          void router.navigate(libraryUrl(asset.folder));
+        }}
+      />
+      <Dialog
+        open={showUsage && !phone}
+        onOpenChange={setShowUsage}
+        title={t("asset.usage")}
+        variant="sheet"
+        closeButton
+      >
+        <UsedIn usages={usages} />
+      </Dialog>
 
       <AlertDialog
         open={deleting === "confirm"}
@@ -297,8 +448,17 @@ function Detail({
         }}
         title={t("asset.trash.title", { filename: asset.filename })}
         description={t("asset.trash.text")}
+        closeButton
         initialFocus={cancelRef}
       >
+        <Button
+          ref={cancelRef}
+          onClick={() => {
+            setDeleting(null);
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
         <Button
           variant="danger"
           busy={busy}
@@ -307,14 +467,6 @@ function Detail({
           }}
         >
           {t("common.moveToTrash")}
-        </Button>
-        <Button
-          ref={cancelRef}
-          onClick={() => {
-            setDeleting(null);
-          }}
-        >
-          {t("common.cancel")}
         </Button>
       </AlertDialog>
       <AlertDialog
@@ -325,7 +477,7 @@ function Detail({
         title={t("asset.cantDelete", { filename: asset.filename })}
         description={t("asset.usedPlaces", { n: blocked.total })}
         initialFocus={closeRef}
-        body={<UsageLinks items={blocked.items} />}
+        body={<UsedIn usages={blocked} />}
       >
         <Button
           ref={closeRef}

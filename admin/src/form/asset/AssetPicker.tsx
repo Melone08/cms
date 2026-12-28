@@ -1,12 +1,13 @@
 // The asset picker: a dialog with a search, a menu of folders, a type filter preset to what the field
 // accepts, the assets as a listbox, and an upload into the folder shown.
 
-import { ChevronDown, Folder, TriangleAlert, Upload } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { TriangleAlert, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { hasCapability } from "../../app/access";
 import { afterReadFailure, readFailure } from "../../app/actions";
 import { AssetThumb } from "../../app/AssetThumb";
-import { FolderTree, foldersOf, type FolderRow } from "../../app/FolderTree";
+import { FolderMenu } from "../../app/FolderMenu";
+import { foldersOf, hasFiles, type FolderRow } from "../../app/FolderTree";
 import { ReadFailureAlert } from "../../app/ReadFailureAlert";
 import { useUploadQueue } from "../../app/uploads";
 import { UploadsPanel } from "../../app/UploadsPanel";
@@ -23,7 +24,6 @@ import { CheckboxMark } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { DialogActions } from "../../ui/DialogActions";
 import { Icon } from "../../ui/Icon";
-import { AnchoredPopover } from "../../ui/Popover";
 import { SearchInput } from "../../ui/SearchInput";
 import { Select, type SelectOption } from "../../ui/Select";
 
@@ -34,11 +34,6 @@ type Kind = NonNullable<ReadAssetListInput.Root["type"]>;
 const KINDS: readonly Kind[] = ["image", "document", "video", "other"];
 const ALL = "all";
 const PER_PAGE = 48;
-
-/** Whether a drag carries files. */
-function hasFiles(event: DragEvent): boolean {
-  return event.dataTransfer.types.includes("Files");
-}
 
 export interface AssetPickerProps {
   open: boolean;
@@ -107,8 +102,6 @@ function PickerBody({
   const [type, setType] = useState<string>(fixed ?? ALL);
   const [page, setPage] = useState<Page | null>(null);
   const [chosen, setChosen] = useState<PickedAsset[]>([]);
-  const [folderMenu, setFolderMenu] = useState(false);
-  const folderButton = useRef<HTMLButtonElement>(null);
   const [failed, setFailed] = useState<{ error: unknown; retry: () => void } | null>(null);
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -278,8 +271,6 @@ function PickerBody({
     ...accepted.map((kind) => ({ value: kind, label: t(`assets.kind.${kind}`) })),
   ];
   const rows = page?.rows ?? [];
-  const folderName =
-    folder === null || folder === "" ? t("assets.allAssets") : (folder.split("/").at(-1) ?? folder);
   /** The line below a name: the size in pixels and in bytes, as far as the file has them. */
   const factsOf = (row: PickedAsset): string =>
     [
@@ -341,51 +332,16 @@ function PickerBody({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2.5">
-        <Button
-          ref={folderButton}
-          variant="ghost"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-expanded={folderMenu}
-          aria-label={t("assets.folderChoose", { folder: folderName })}
-          className="-ml-3 min-w-0 shrink! text-base!"
-          onClick={() => {
-            setFolderMenu(true);
+        <FolderMenu
+          folders={folders}
+          selected={folder}
+          onSelect={(next) => {
+            setFolder(next);
+            // This read searches for the typed text too; the waiting one has the old folder.
+            clearTimeout(timer.current);
+            void load({ ...filters, folder: next }, 1, false);
           }}
-        >
-          <Icon icon={Folder} name="folder" />
-          <span className="truncate">{folderName}</span>
-          <Icon icon={ChevronDown} name="chevron-down" />
-        </Button>
-        <AnchoredPopover
-          open={folderMenu}
-          onOpenChange={setFolderMenu}
-          anchor={() => folderButton.current}
-          title={t("assets.folders")}
-          hideTitle
-          sheet
-          initialFocus={() =>
-            document.querySelector<HTMLElement>(
-              '[data-folder-menu] [role="treeitem"][tabindex="0"]',
-            )
-          }
-          finalFocus={() => folderButton.current}
-          className="max-h-80 w-72 overflow-y-auto border border-border-default bg-surface-raised p-[5px] text-text shadow-overlay max-md:w-auto"
-        >
-          <div data-folder-menu="">
-            <FolderTree
-              folders={folders}
-              selected={folder}
-              onSelect={(next) => {
-                setFolder(next);
-                setFolderMenu(false);
-                // This read searches for the typed text too; the waiting one has the old folder.
-                clearTimeout(timer.current);
-                void load({ ...filters, folder: next }, 1, false);
-              }}
-            />
-          </div>
-        </AnchoredPopover>
+        />
         {fixed === null ? (
           <Select
             label={t("assets.type")}

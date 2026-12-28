@@ -1,25 +1,13 @@
 import { ListEmptyDrawing } from "../ui/drawings/ListEmptyDrawing";
 import { EmptyState } from "../ui/EmptyState";
 import { ActionBar, ScreenToolbar } from "../app/ActionBar";
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronsUpDown,
-  EyeOff,
-  Plus,
-  SlidersHorizontal,
-  Trash2,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Check, ChevronRight, EyeOff, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { mayInPanel } from "../app/access";
 import { addPlace, createUrl as createUrlAt } from "../app/addPlace";
 import { useAdminRouter } from "../app/adminRouter";
+import { BulkBar, type BulkAction } from "../app/BulkBar";
 import {
   BulkPublishDialog,
   BulkTrashDialog,
@@ -45,14 +33,14 @@ import { formatDate, formatDateTime, formatNumber } from "../i18n/format";
 import { pickLabel, t, useLanguage, type Language } from "../i18n";
 import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
-import { Button, buttonClass, IconButton } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { Icon } from "../ui/Icon";
 import { Link } from "../ui/Link";
-import { Menu, type MenuItem } from "../ui/Menu";
 import { Pagination } from "../ui/Pagination";
 import { SearchInput } from "../ui/SearchInput";
 import { Select, type SelectOption } from "../ui/Select";
+import { SortHeader } from "../ui/SortHeader";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { Table, Td, Th } from "../ui/Table";
 
@@ -438,7 +426,7 @@ export default function View({ props }: ViewProps) {
   const openDialog = (kind: "publish" | "unpublish" | "trash") => () => {
     setDialog({ kind, rows: selectedRows });
   };
-  const bulkActions: (MenuItem & { icon: LucideIcon })[] = [
+  const bulkActions: BulkAction[] = [
     ...(mayPublish
       ? [
           { label: t("leaf.publish"), icon: Check, onSelect: openDialog("publish") },
@@ -550,56 +538,15 @@ export default function View({ props }: ViewProps) {
           ) : (
             <>
               {selected.size > 0 ? (
-                <div
-                  role="toolbar"
-                  aria-label={t("list.bulkActions")}
-                  className="-mt-4 mb-3 flex min-h-12 items-center gap-1.5 rounded-md bg-accent-subtle pr-1.5 pl-4 max-md:min-h-13"
-                >
-                  <span className="text-base font-medium text-accent md:mr-2 md:border-r md:border-border-raised md:pr-3.5">
-                    {t("list.selected", { n: selected.size })}
-                  </span>
-                  {bulkActions.length === 0 ? null : phone ? (
-                    <Menu
-                      label={t("list.actions")}
-                      sheetTitle={t("list.selected", { n: selected.size })}
-                      triggerClassName={buttonClass("secondary", "ml-auto")}
-                      trigger={
-                        <>
-                          {t("list.actions")}
-                          <Icon icon={ChevronDown} name="chevron-down" />
-                        </>
-                      }
-                      items={[
-                        // The header's checkbox does not show on a phone.
-                        ...(allSelected
-                          ? []
-                          : [{ label: t("list.selectAll"), onSelect: selectAll }]),
-                        ...bulkActions,
-                      ]}
-                    />
-                  ) : (
-                    bulkActions.map((action) => (
-                      <Button
-                        key={action.label}
-                        variant="ghost"
-                        className={action.danger === true ? "text-danger!" : undefined}
-                        onClick={action.onSelect}
-                      >
-                        <Icon icon={action.icon} name="action" />
-                        {action.label}
-                      </Button>
-                    ))
-                  )}
-                  <IconButton
-                    label={t("list.clearSelection")}
-                    className={phone && bulkActions.length > 0 ? undefined : "ml-auto"}
-                    onClick={() => {
-                      setSelected(new Set());
-                    }}
-                  >
-                    <Icon icon={X} name="x" />
-                  </IconButton>
-                </div>
+                <BulkBar
+                  count={selected.size}
+                  allSelected={allSelected}
+                  actions={bulkActions}
+                  onSelectAll={selectAll}
+                  onClear={() => {
+                    setSelected(new Set());
+                  }}
+                />
               ) : null}
               <Table caption={panelName} layout="list">
                 <thead className="max-md:hidden">
@@ -620,24 +567,14 @@ export default function View({ props }: ViewProps) {
                       if (!isSortable(column, type)) return <Th key={column}>{label}</Th>;
                       const active = sortKey === column;
                       return (
-                        <Th
+                        <SortHeader
                           key={column}
-                          aria-sort={active ? (descending ? "descending" : "ascending") : "none"}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              toggleSort(column);
-                            }}
-                            className="inline-flex items-center gap-[5px] rounded-sm text-sm font-medium text-body hover:text-text [&>svg]:size-3.5"
-                          >
-                            {label}
-                            <Icon
-                              icon={active ? (descending ? ArrowDown : ArrowUp) : ChevronsUpDown}
-                              name="sort"
-                            />
-                          </button>
-                        </Th>
+                          label={label}
+                          direction={active ? (descending ? "descending" : "ascending") : null}
+                          onSort={() => {
+                            toggleSort(column);
+                          }}
+                        />
                       );
                     })}
                   </tr>

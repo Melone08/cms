@@ -135,7 +135,7 @@ test("AC-APICK-04 Add alt text saves the asset in a slide-over and keeps the lea
   await expect(hero).toContainText("No alt text for English");
 
   await hero.getByRole("button", { name: "Add alt text" }).click();
-  const slideOver = page.getByRole("dialog", { name: "office.png" });
+  const slideOver = page.getByRole("dialog", { name: "Edit alt text" });
   await slideOver.getByRole("textbox", { name: "English (Oxleaf Demo)" }).fill("Our office");
   await slideOver.getByRole("button", { name: "Save", exact: true }).click();
 
