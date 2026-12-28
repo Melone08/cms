@@ -97,6 +97,10 @@ test("AC-CREATE-06 a type the parent does not allow cannot be created there", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "This item can't be created here",
   );
+  await expect(page.getByRole("link", { name: "Back to the panel" })).toHaveAttribute(
+    "href",
+    "/admin/sites/demo-en",
+  );
 });
 
 test("AC-CREATE-07 a translator may not open the create screen", async ({ page }) => {

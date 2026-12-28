@@ -21,6 +21,8 @@ export type PageState =
 
 export interface Boot {
   admin_version: string;
+  /** The name of the website this admin belongs to; the sign-in screens name it. */
+  app_name: string;
   language: "en" | "nl";
   theme: "system" | "light" | "dark";
   poll_interval_ms: number;

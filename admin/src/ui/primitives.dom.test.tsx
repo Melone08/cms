@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, expect, test } from "vitest";
 import { setMessages } from "../i18n";
@@ -205,5 +205,10 @@ test("toasts render in the Notifications region: a success as a status, an error
   expect((await screen.findByRole("status")).textContent).toContain("Probe saved");
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Probe failed");
+  // Each can be dismissed.
+  await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   expect(screen.getByRole("button", { name: "Dismiss" })).toBeDefined();
 });

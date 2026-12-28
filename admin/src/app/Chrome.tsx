@@ -201,7 +201,7 @@ export function Header({ onMenu, menuButton }: HeaderProps) {
           label={t("nav.breadcrumbs")}
           items={crumbs}
           icon={
-            icon === null ? undefined : (
+            icon === null || crumbs.length === 0 ? undefined : (
               <span className="shrink-0">
                 <Icon icon={icon} name="screen" />
               </span>

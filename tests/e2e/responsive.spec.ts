@@ -609,3 +609,47 @@ test("AC-RESP-18 the administration screens fit a phone, with their filters in a
   await save.click();
   await expect(heading(page)).toHaveText("Paula P.");
 });
+
+test("AC-RESP-19 the sign-in, account, search and error screens fit a phone and a tablet", async ({
+  page,
+}) => {
+  const fits = async (width: number, what: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), what).toBe(width);
+    if (width !== 320) await expectNoSeriousA11yViolations(page);
+  };
+  for (const width of [320, 390, 820]) {
+    await page.context().clearCookies();
+    await page.setViewportSize({ width, height: 844 });
+    for (const url of ["/admin/login", "/admin/forgot-password", "/admin/reset-password/#gone"]) {
+      await page.goto("about:blank");
+      await page.goto(url);
+      await expect(heading(page)).toBeVisible();
+      await fits(width, url);
+    }
+    await loginAs(page, "ada");
+    for (const url of [
+      "/admin/account",
+      "/admin/account/tokens",
+      "/admin/users?q=zzzz",
+      "/admin/sites/demo-en/leaves/00000000-0000-0000-0000-000000000000",
+      `/admin/sites/demo-en/leaves/new?type=settings&parent=${ids["leaf.news"] ?? ""}`,
+    ]) {
+      await page.goto(url);
+      await expect(heading(page)).toBeVisible();
+      await fits(width, url);
+    }
+  }
+
+  // On a phone the palette covers the screen, says which site a result is of, and can be closed.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/sites/demo-en/panels/news");
+  await page.getByRole("button", { name: /^Search/ }).click();
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await palette.getByRole("combobox").fill("about brand");
+  await palette.getByRole("button", { name: "Search all my sites" }).click();
+  await expect(palette.getByRole("option").first()).toContainText("Page · Brand B");
+  expect(await palette.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await expectNoSeriousA11yViolations(page);
+  await palette.getByRole("button", { name: "Close" }).click();
+  await expect(palette).toHaveCount(0);
+});

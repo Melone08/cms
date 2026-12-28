@@ -1,11 +1,17 @@
 import { clsx } from "clsx";
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** How each tone looks; its icon tells it apart without the colour. */
 const TONES = {
   info: { icon: Info, name: "info", box: "bg-info-subtle", ink: "text-info" },
+  success: {
+    icon: CircleCheck,
+    name: "circle-check",
+    box: "bg-success-subtle",
+    ink: "text-success",
+  },
   warning: {
     icon: TriangleAlert,
     name: "triangle-alert",

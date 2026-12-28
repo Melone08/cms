@@ -15,9 +15,11 @@ const SIZES = {
   wide: "max-w-[522px]",
   matrix: "max-w-150",
   picker: "max-w-[564px]",
-  lg: "max-w-2xl",
   library: "max-w-[742px]",
-  palette: "max-w-[640px] overflow-hidden",
+  // It hangs from a fixed height, so that its input stays in place while the results change; on a
+  // phone it covers the screen.
+  palette:
+    "top-28! max-h-[min(40.5rem,calc(100dvh-10rem))]! max-w-[676px] translate-y-0! overflow-hidden max-md:inset-0! max-md:max-h-none! max-md:max-w-none max-md:translate-x-0! max-md:border-0",
 } as const;
 
 /** The button "Close" in the top corner of a dialog. */
@@ -45,7 +47,7 @@ interface DialogProps {
   /** The element that gets focus on close; `false` leaves focus where it is. */
   finalFocus?: () => HTMLElement | boolean | null;
   variant?: "center" | "sheet";
-  /** `palette`: the command palette's 640 px, its content running to the edges. */
+  /** `palette`: the command palette's 676 px, its content running to the edges. */
   size?: keyof typeof SIZES;
   /** The title names the dialog but is not shown. */
   titleHidden?: boolean;
@@ -164,7 +166,11 @@ function Mounted({
                 ? "flex min-h-0 flex-1 scroll-pb-24 flex-col overflow-y-auto p-6 max-md:p-5"
                 : clsx(
                     titleHidden ? undefined : "mt-4",
-                    fit ? "flex min-h-0 flex-col" : size === "palette" ? undefined : "shrink-0",
+                    fit
+                      ? "flex min-h-0 flex-col"
+                      : size === "palette"
+                        ? "flex min-h-0 flex-1 flex-col"
+                        : "shrink-0",
                   )
             }
           >

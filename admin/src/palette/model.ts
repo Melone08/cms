@@ -1,6 +1,8 @@
 // What the command palette lists: its groups and options, how a typed query matches a name, and
 // how the active option moves.
 
+import type { LucideIcon } from "lucide-react";
+
 /** The groups of the palette's listbox, in this order. */
 export type GroupKey = "recent" | "content" | "assets" | "panels" | "actions";
 
@@ -27,13 +29,22 @@ export interface AssetHit {
   id: string;
   filename: string;
   folder: string;
+  kind: string;
+  thumbnail_url: string | null;
 }
 
 /** One option: where it leads (`href`, which Mod+Enter opens in a new tab) or what it runs. */
 export type PaletteOption =
   | { kind: "leaf"; id: string; hit: LeafHit; href: string }
   | { kind: "asset"; id: string; hit: AssetHit; href: string }
-  | { kind: "panel"; id: string; label: string; site: string | null; href: string }
+  | {
+      kind: "panel";
+      id: string;
+      label: string;
+      site: string | null;
+      href: string;
+      icon: LucideIcon;
+    }
   | { kind: "action"; id: string; label: string; run: () => void };
 
 export interface PaletteGroup {

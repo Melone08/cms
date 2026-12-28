@@ -1,5 +1,6 @@
 import { ListEmptyDrawing } from "../ui/drawings/ListEmptyDrawing";
 import { EmptyState } from "../ui/EmptyState";
+import { NoMatches } from "../app/NoMatches";
 import { ActionBar, ScreenToolbar } from "../app/ActionBar";
 import { Check, ChevronRight, EyeOff, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
@@ -458,11 +459,8 @@ export default function View({ props }: ViewProps) {
       {empty ? (
         <EmptyState
           drawing={<ListEmptyDrawing />}
-          heading={
-            <h2 className="text-xl font-semibold text-text">
-              {t("list.empty", { plural: pluralLabel })}
-            </h2>
-          }
+          heading={t("list.empty", { plural: pluralLabel })}
+          text={mayCreate ? t("list.emptyText", { type: typeLabel, site: siteName }) : null}
         >
           {mayCreate ? addButton : null}
         </EmptyState>
@@ -529,12 +527,10 @@ export default function View({ props }: ViewProps) {
           {pastEnd ? (
             <div aria-busy="true" className="flex flex-col gap-3" />
           ) : rows.total === 0 ? (
-            <div className="flex flex-col items-start gap-3 py-8">
-              <p className="text-base text-text">
-                {t("list.filteredEmpty", { plural: pluralLabel })}
-              </p>
-              <Button onClick={clearFilters}>{t("list.clearFilters")}</Button>
-            </div>
+            <NoMatches
+              heading={t("list.filteredEmpty", { plural: pluralLabel })}
+              onClear={clearFilters}
+            />
           ) : (
             <>
               {selected.size > 0 ? (

@@ -4,7 +4,20 @@
 import { useState } from "react";
 import { AdminError, fieldProblems } from "../data/errors";
 import { t, tMessage } from "../i18n";
-import { TextInput } from "../ui/TextInput";
+import { AUTH_BUTTON, AuthCard } from "../ui/AuthCard";
+import { Button } from "../ui/Button";
+import { PasswordInput } from "../ui/TextInput";
+
+/** The email of the sign-in form, which the reset form starts with, and back. */
+let email = "";
+
+export function rememberEmail(entered: string): void {
+  email = entered;
+}
+
+export function enteredEmail(): string {
+  return email;
+}
 
 /** The shortest password the server accepts. */
 export const PASSWORD_MIN = 12;
@@ -52,9 +65,9 @@ export function PasswordPair({
   const [confirm, setConfirm] = useState("");
   return (
     <>
-      <TextInput
+      <PasswordInput
         label={labels.password}
-        type="password"
+        hint={t("auth.passwordTooShort", { min: PASSWORD_MIN })}
         name="new-password"
         autoComplete="new-password"
         autoFocus={autoFocus}
@@ -65,9 +78,8 @@ export function PasswordPair({
           onChange(event.target.value, confirm);
         }}
       />
-      <TextInput
+      <PasswordInput
         label={labels.confirm}
-        type="password"
         name="confirm-password"
         autoComplete="new-password"
         value={confirm}
@@ -78,5 +90,20 @@ export function PasswordPair({
         }}
       />
     </>
+  );
+}
+
+/** The card of a link whose check failed: nobody knows yet whether it still works. */
+export function LinkNotChecked({ onRetry }: { onRetry: () => void }) {
+  return (
+    <AuthCard
+      title={t("auth.link.uncheckedTitle")}
+      text={t("auth.link.unchecked")}
+      textRole="alert"
+    >
+      <Button variant="primary" className={AUTH_BUTTON} onClick={onRetry}>
+        {t("common.tryAgain")}
+      </Button>
+    </AuthCard>
   );
 }

@@ -15,6 +15,7 @@ import { useChrome } from "./chromeLoader";
 import { Crash, ErrorBoundary } from "./ErrorBoundary";
 import { recordScreen } from "./history";
 import { NavigationContext, RouteAnnouncer } from "./ScreenHeading";
+import { ScreenSkeleton } from "./ScreenSkeleton";
 import { ChunkLoadError, type ViewComponent } from "./views";
 
 /** Loads a view module by name. */
@@ -99,8 +100,8 @@ export function Shell({ loadError = null }: { loadError?: ReactNode }) {
   let content: ReactNode;
   if (loadError !== null && !publicScreen) {
     content = loadError;
-  } else if (pending) {
-    content = <div aria-busy="true" className="flex flex-col gap-3" />;
+  } else if (pending !== null && !publicScreen) {
+    content = <ScreenSkeleton path={pending} />;
   } else if (screen.error !== null) {
     content = <LazyView view={ERROR_VIEWS[screenErrorView(screen.error.kind)]} props={{}} />;
   } else if (screen.view !== null) {

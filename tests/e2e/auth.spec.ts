@@ -15,8 +15,8 @@ const NEW_PASSWORD = "fresh-pass-14c";
 
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByLabel("Password").press("Enter");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
 }
 
 /** AC-AUTH-07's steps: a reset requested for `eddie`; resolves with the link of the mail. */
@@ -26,7 +26,7 @@ async function requestReset(page: Page, request: APIRequestContext): Promise<str
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(
     page.getByText(
-      "If an account exists for eddie@oxleaf.test, we've sent a link to reset the password.",
+      "If there's an account for eddie@oxleaf.test, a reset link is on its way. The link works for 60 minutes.",
     ),
   ).toBeVisible();
   const sent = (await mail(request)).filter((entry) => entry.to === "eddie@oxleaf.test");
@@ -59,8 +59,8 @@ test("AC-AUTH-02 a wrong password shows the alert, clears the password and keeps
   await signIn(page, "ada@oxleaf.test", "wrong-password-1");
 
   await expect(page.getByRole("alert")).toContainText("The email or password is incorrect.");
-  await expect(page.getByLabel("Password")).toHaveValue("");
-  await expect(page.getByLabel("Password")).toBeFocused();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
   await expect(page.getByLabel("Email")).toHaveValue("ada@oxleaf.test");
 });
 
@@ -79,13 +79,13 @@ test("AC-AUTH-04 the sixth wrong password within a minute is refused with 429", 
   await page.getByLabel("Email").fill("eddie@oxleaf.test");
   const statuses: number[] = [];
   for (let attempt = 1; attempt <= 6; attempt += 1) {
-    await page.getByLabel("Password").fill(`wrong-password-${attempt}`);
+    await page.getByLabel("Password", { exact: true }).fill(`wrong-password-${attempt}`);
     const [response] = await Promise.all([
       page.waitForResponse((answer) => answer.url().endsWith("/admin/api/session/sign-in")),
-      page.getByLabel("Password").press("Enter"),
+      page.getByLabel("Password", { exact: true }).press("Enter"),
     ]);
     statuses.push(response.status());
-    await expect(page.getByLabel("Password")).toHaveValue("");
+    await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
   }
 
   expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
@@ -137,7 +137,7 @@ test("AC-AUTH-08 a reset request for an unknown address reads the same and sends
 
   await expect(
     page.getByText(
-      "If an account exists for nobody@oxleaf.test, we've sent a link to reset the password.",
+      "If there's an account for nobody@oxleaf.test, a reset link is on its way. The link works for 60 minutes.",
     ),
   ).toBeVisible();
   expect((await mail(request)).filter((entry) => entry.to === "nobody@oxleaf.test")).toEqual([]);
@@ -145,6 +145,9 @@ test("AC-AUTH-08 a reset request for an unknown address reads the same and sends
     "href",
     "/admin/login",
   );
+  // A mistyped address: back to the form, which still holds it.
+  await page.getByRole("button", { name: "Use another email address" }).click();
+  await expect(page.getByLabel("Email")).toHaveValue("nobody@oxleaf.test");
 });
 
 test("AC-AUTH-09 the reset link sets a new password that signs in", async ({ page, request }) => {
@@ -167,7 +170,7 @@ test("AC-AUTH-10 a used reset link is invalid", async ({ page, request }) => {
 
   await page.goto(link);
 
-  await expect(page.getByText("This reset link is invalid or has expired.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reset link expired" })).toBeVisible();
   const again = page.getByRole("link", { name: "Request a new link" });
   await expect(again).toBeVisible();
   await expect(again).toHaveAttribute("href", "/admin/forgot-password");
@@ -202,6 +205,7 @@ test("AC-AUTH-12 an invited user sets a password and is signed in", async ({ pag
   expect(link, "the mail holds an invitation link").toBeDefined();
 
   await page.goto(link ?? "");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Welcome to Northbound");
   await expect(page.getByText("Set a password for new@oxleaf.test.")).toBeVisible();
   await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
@@ -215,9 +219,30 @@ test("AC-AUTH-13 an expired invitation says so", async ({ page, request }) => {
   await setAppClock(request, "2026-12-08T00:00:00Z");
   await page.goto(`/admin/invitation/#${FIXTURE_IVY_INVITATION_TOKEN}`);
 
-  await expect(
-    page.getByText("This invitation has expired. Ask an administrator to send a new one."),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Invitation expired");
+  await expect(page.getByText("Ask an administrator to send you a new invitation.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
+    "href",
+    "/admin/login",
+  );
+});
+
+test("AC-AUTH-15 a password can be shown, and is hidden again when it is sent", async ({
+  page,
+}) => {
+  await page.goto("/admin/login");
+  await page.getByLabel("Email").fill("ada@oxleaf.test");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("wrong-password-1");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveValue("wrong-password-1");
+
+  await password.press("Enter");
+
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(page.getByRole("button", { name: "Show password" })).toBeVisible();
 });
 
 test.describe("in a Dutch browser", () => {
@@ -226,7 +251,7 @@ test.describe("in a Dutch browser", () => {
   test("AC-AUTH-14 the sign-in screen follows the browser's language", async ({ page }) => {
     await page.goto("/admin/login");
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inloggen bij Oxleaf");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inloggen bij Northbound");
     await expect(page.getByRole("button", { name: "Inloggen" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "nl");
   });

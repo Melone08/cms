@@ -113,8 +113,8 @@ test("AC-NAV-09 a deep link without a session returns there after sign-in", asyn
     `/admin/login?redirect=%2Fadmin%2Fsites%2Fdemo-en%2Fleaves%2F${ids["leaf.about"]}%3Ftab%3Dseo`,
   );
   await page.getByLabel("Email").fill("ada@oxleaf.test");
-  await page.getByLabel("Password").fill(FIXTURE_PASSWORD);
-  await page.getByLabel("Password").press("Enter");
+  await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
 
   await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/leaves\//);
   expect(pathAndQuery(page)).toBe(target);
@@ -286,6 +286,8 @@ test("AC-NAV-21 an unknown leaf, asset or site shows the not-found screen with 4
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(404);
     await expect(heading(page), path).toHaveText("Page not found");
+    // What was deleted reads the same, so the trash is one step away.
+    await expect(page.getByRole("link", { name: "View trash" }), path).toBeVisible();
   }
 });
 
@@ -395,7 +397,7 @@ test("AC-NAV-17 the user menu at the bottom of the sidebar holds the account, sh
 
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "Account settings",
-    "Keyboard shortcuts",
+    "Keyboard shortcuts?",
     "Sign out",
   ]);
   await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();

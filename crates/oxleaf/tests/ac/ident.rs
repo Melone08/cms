@@ -1513,7 +1513,10 @@ async fn a_dutch_user_gets_the_dutch_reset_mail() {
     let mails = app.mailbox();
     assert_eq!(mails.len(), 1, "{mails:?}");
     let token = reset_token(&mails[0]);
-    assert_eq!(mails[0].subject, "Stel je Oxleaf-wachtwoord opnieuw in");
+    assert_eq!(
+        mails[0].subject,
+        "Stel je wachtwoord voor Oxleaf opnieuw in"
+    );
     assert_eq!(
         mails[0].text,
         format!(

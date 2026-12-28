@@ -1,25 +1,34 @@
 import type { ReactNode } from "react";
-import { BrandLogo } from "./BrandLogo";
+import { BrandMark } from "./BrandLogo";
 
-/** A crosshair marker on a corner of the card: two 1 px lines, 9 px long. */
-function Corner({ className }: { className: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-crosshair=""
-      className={`pointer-events-none absolute size-[9px] before:absolute before:top-1 before:left-0 before:h-px before:w-[9px] before:bg-border-strong after:absolute after:top-0 after:left-1 after:h-[9px] after:w-px after:bg-border-strong ${className}`}
-    />
-  );
-}
+/** The one action of a sign-in screen, as wide and as high as its fields. */
+export const AUTH_BUTTON = "h-11.5! w-full text-[0.9375rem]!";
+
+/** The link below it. */
+export const AUTH_LINK = "self-center text-base font-medium";
 
 /**
- * The card of the sign-in screens: the logo once, the heading and the form, optically centred on
- * `bg`. Its four edges run on as full-bleed hairlines, with a crosshair marker on each corner
- * (admin-visual.md 8.1).
+ * The card of the sign-in screens: the mark, the heading with what it asks, and the form. Its four
+ * edges run on as full-bleed hairlines (admin-visual.md 8.1).
  */
-export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
+export function AuthCard({
+  title,
+  text,
+  textRole,
+  textId,
+  children,
+}: {
+  title: string;
+  /** A line below the heading. */
+  text?: string;
+  /** Set where the line answers what the user did. */
+  textRole?: "status" | "alert";
+  /** For what the line describes. */
+  textId?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="relative -mt-[6vh] w-full max-w-[400px] border border-border-default bg-surface px-8 pt-8 pb-9">
+    <div className="relative -mt-12 flex w-full max-w-[446px] flex-col gap-7 border border-border-default bg-surface px-[39px] pt-10 pb-[38px] wrap-anywhere max-md:-mt-6 max-md:gap-6 max-md:px-[22px] max-md:pt-7 max-md:pb-[30px]">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute -top-px left-1/2 h-px w-[200vw] -translate-x-1/2 bg-border-default"
@@ -36,17 +45,22 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 -right-px h-[200vh] w-px -translate-y-1/2 bg-border-default"
       />
-      <Corner className="-top-[5px] -left-[5px]" />
-      <Corner className="-top-[5px] -right-[5px]" />
-      <Corner className="-bottom-[5px] -left-[5px]" />
-      <Corner className="-right-[5px] -bottom-[5px]" />
-      <div className="mb-5 flex justify-center">
-        <BrandLogo height={32} />
+      <div className="flex [&>img]:size-10 max-md:[&>img]:size-9">
+        <BrandMark size={40} />
       </div>
-      <h1 tabIndex={-1} className="mb-6 text-center text-xl font-semibold text-text">
-        {title}
-      </h1>
-      {children}
+      <div className="flex flex-col gap-5 max-md:gap-4.5">
+        <div className="flex flex-col gap-2.5">
+          <h1 tabIndex={-1} className="text-xl font-semibold text-text outline-none">
+            {title}
+          </h1>
+          {text === undefined ? null : (
+            <p id={textId} role={textRole} className="text-base text-muted">
+              {text}
+            </p>
+          )}
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

@@ -223,7 +223,7 @@ test("AC-GUARD-06 an expired session asks for the password and the save goes thr
   const dialog = page.getByRole("dialog", { name: "Your session has expired" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("ada@oxleaf.test");
-  await dialog.getByLabel("Password").fill(FIXTURE_PASSWORD);
+  await dialog.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
   await dialog.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
   await expect(dialog).toHaveCount(0);

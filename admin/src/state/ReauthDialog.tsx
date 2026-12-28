@@ -4,7 +4,7 @@ import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DialogActions } from "../ui/DialogActions";
-import { TextInput } from "../ui/TextInput";
+import { PasswordInput } from "../ui/TextInput";
 import type { Reauth, ReauthProblem } from "./reauth";
 
 function problemText(problem: ReauthProblem | null): string | null {
@@ -59,9 +59,8 @@ export default function ReauthDialog({
             <p className="text-sm text-muted">{email}</p>
           </div>
         </div>
-        <TextInput
+        <PasswordInput
           ref={inputRef}
-          type="password"
           autoComplete="current-password"
           label={t("auth.password")}
           value={password}

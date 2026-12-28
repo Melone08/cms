@@ -152,8 +152,8 @@ test(
   async ({ page }) => {
     await page.goto("/admin/login");
     await page.getByLabel("Email").fill("ada@oxleaf.test");
-    await page.getByLabel("Password").fill("wrong-password-1");
-    await page.getByLabel("Password").press("Enter");
+    await page.getByLabel("Password", { exact: true }).fill("wrong-password-1");
+    await page.getByLabel("Password", { exact: true }).press("Enter");
     await expect(page.getByRole("alert")).toContainText("The email or password is incorrect.");
 
     await scan(page, "sign in with the error alert");
@@ -171,7 +171,7 @@ test(
     await page.getByRole("button", { name: "Send reset link" }).click();
     await expect(
       page.getByText(
-        "If an account exists for eddie@oxleaf.test, we've sent a link to reset the password.",
+        "If there's an account for eddie@oxleaf.test, a reset link is on its way. The link works for 60 minutes.",
       ),
     ).toBeVisible();
     const link = (await mail(request))
@@ -598,7 +598,7 @@ test(
     await page.goto("/admin/login");
     await page.goto(`/admin/invitation/#${FIXTURE_IVY_INVITATION_TOKEN}`);
     await expect(
-      page.getByText("This invitation has expired. Ask an administrator to send a new one."),
+      page.getByText("Ask an administrator to send you a new invitation."),
     ).toBeVisible();
     await scan(page, "the expired invitation");
   },
@@ -659,7 +659,7 @@ test(
     await page.context().clearCookies();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const expired = page.getByRole("dialog", { name: "Your session has expired" });
-    await expect(expired.getByLabel("Password")).toBeVisible();
+    await expect(expired.getByLabel("Password", { exact: true })).toBeVisible();
     await scan(page, "the Your session has expired dialog");
   },
 );
@@ -794,10 +794,7 @@ test(
     await dialog.getByRole("button", { name: "Empty trash" }).click();
     await expect(toast(page, "Trash emptied")).toBeVisible();
     await expect(
-      page
-        .getByRole("main")
-        .getByRole("paragraph")
-        .filter({ hasText: /^The trash is empty\.$/ }),
+      page.getByRole("main").getByRole("heading", { name: "The trash is empty." }),
     ).toBeVisible();
     await scan(page, "the empty trash");
 

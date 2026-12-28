@@ -96,6 +96,7 @@ const INLINE_ARGS: Readonly<Partial<Record<string, readonly string[]>>> = {
   "list.add": ["type"],
   "leaf.create.title": ["type"],
   "list.empty": ["plural"],
+  "list.emptyText": ["type"],
   "list.filteredEmpty": ["plural"],
   "list.filterAll": ["plural"],
   "relation.choose": ["label"],

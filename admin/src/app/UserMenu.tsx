@@ -106,6 +106,7 @@ export function UserMenu({
               {
                 label: t("nav.shortcuts"),
                 icon: Keyboard,
+                shortcut: "?",
                 onSelect: () => {
                   onShortcuts(() => document.getElementById(triggerId));
                 },
@@ -114,6 +115,7 @@ export function UserMenu({
         {
           label: t("nav.signOut"),
           icon: LogOut,
+          startsGroup: true,
           onSelect: () => {
             void signOut();
           },

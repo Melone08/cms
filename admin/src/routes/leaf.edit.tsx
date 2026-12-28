@@ -25,7 +25,7 @@ import {
   PanelRight,
   Trash2,
 } from "lucide-react";
-import { hasCapability } from "../app/access";
+import { hasCapability, hasSiteCapability } from "../app/access";
 import { useAdminRouter } from "../app/adminRouter";
 import { useCurrentSite } from "../app/currentSite";
 import { CopyFromSiteDialog } from "../app/CopyFromSiteDialog";
@@ -347,6 +347,16 @@ function Editor({
             ? t("toast.publishedRedirects", { site: siteName, n: redirects })
             : t("toast.published", { site: siteName });
         },
+        publishedAction: (output) =>
+          Number(output["redirects_created"] ?? 0) > 0 &&
+          hasSiteCapability(session, site, "redirects.view")
+            ? {
+                label: t("move.viewRedirects"),
+                onClick: () => {
+                  void router.navigate(`/admin/sites/${site}/redirects?origin=automatic`);
+                },
+              }
+            : undefined,
         savedSkipped: (skipped) => {
           const names = skipped.map((entry) => siteOf(schema, entry.site)?.site.name ?? entry.site);
           const first = skipped[0]?.problems[0];

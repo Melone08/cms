@@ -124,8 +124,8 @@ test("AC-I18N-05 the status card of a Dutch draft is Dutch", async ({ page }) =>
 test("AC-I18N-01 a Dutch user signs in to a Dutch admin", async ({ page }) => {
   await page.goto("/admin/login");
   await page.getByLabel("Email").fill("tess@oxleaf.test");
-  await page.getByLabel("Password").fill(FIXTURE_PASSWORD);
-  await page.getByLabel("Password").press("Enter");
+  await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pagina's");
 
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
@@ -153,7 +153,7 @@ test("AC-I18N-01 a Dutch user signs in to a Dutch admin", async ({ page }) => {
 
   await page.getByRole("button", { name: "Gebruikersmenu, Tess Translator" }).click();
   const items = page.getByRole("menu").getByRole("menuitem");
-  await expect(items).toHaveText(["Accountinstellingen", "Sneltoetsen", "Uitloggen"]);
+  await expect(items).toHaveText(["Accountinstellingen", "Sneltoetsen?", "Uitloggen"]);
 
   // The header button opens the palette.
   await page.keyboard.press("Escape");

@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type Ref as ReactRef,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChevronRight, Copy, Ellipsis, Plus, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { useAdminRouter } from "../../app/adminRouter";
@@ -148,6 +149,7 @@ function FormDialog({
   onError,
   result,
   onOutside,
+  finalFocus,
 }: {
   open: boolean;
   title: string;
@@ -165,6 +167,8 @@ function FormDialog({
   result: ReactNode;
   /** Whether a press outside the show-once view closes it. */
   onOutside: () => boolean;
+  /** The button that opened it, wherever that stands now. */
+  finalFocus?: (() => HTMLElement | null) | undefined;
 }) {
   const formRef = useRef<LeafForm | null>(null);
   const [asking, setAsking] = useState(false);
@@ -199,6 +203,7 @@ function FormDialog({
       }}
       title={title}
       closeButton
+      {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
       // The first field, not the close button before it.
       initialFocus={() =>
         body.current?.querySelector<HTMLElement>("input, select, textarea, button") ?? null
@@ -359,6 +364,8 @@ export interface ControlHostProps {
   source?: RecordSource | null;
   /** Where the button stands: a screen's header, a part of a detail, or a row. */
   place?: "header" | "part" | "row";
+  /** Where the button of a create control shows instead, while its dialogs stay here. */
+  createIn?: HTMLElement | null;
   /** The one accented button of the screen. */
   primary?: boolean;
   /** The button of a row covers the row, on a phone. */
@@ -386,6 +393,17 @@ export function ControlHost(props: ControlHostProps) {
   const [panelOpen, setPanelOpen] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The first row takes the empty state away and with it the button there, which may have the
+  // focus: it goes on to the button in the header.
+  const createIn = props.createIn ?? null;
+  const wasIn = useRef(createIn);
+  useEffect(() => {
+    if (wasIn.current !== null && createIn === null && focusedElement() === null) {
+      buttonRef.current?.focus();
+    }
+    wasIn.current = createIn;
+  }, [createIn]);
   const state = controlState(control, scope, session, resource);
   const label = textOf(control.label, { ...scope, resource, schema });
   const textScope = { ...scope, resource, schema };
@@ -516,22 +534,30 @@ export function ControlHost(props: ControlHostProps) {
   // A control that creates a record: the create control, or a dispatch with a create form.
   const creates =
     control.kind === "create" || (control.kind === "dispatch" && control.form?.mode === "create");
+  const button = (
+    <ControlButton
+      control={control}
+      look={look}
+      place={place}
+      primary={props.primary === true || (creates && place === "header")}
+      creates={creates && place !== "row"}
+      stretched={props.stretched === true}
+      label={label}
+      name={accessibleName}
+      reasonId={state.reason === null ? undefined : reasonId}
+      onClick={activate}
+      buttonRef={buttonRef}
+    />
+  );
   return (
     <>
       {props.mode === "button" ? (
         known ? (
-          <ControlButton
-            control={control}
-            look={look}
-            place={place}
-            primary={props.primary === true || (creates && place === "header")}
-            creates={creates && place !== "row"}
-            stretched={props.stretched === true}
-            label={label}
-            name={accessibleName}
-            reasonId={state.reason === null ? undefined : reasonId}
-            onClick={activate}
-          />
+          creates && createIn !== null ? (
+            createPortal(button, createIn)
+          ) : (
+            button
+          )
         ) : (
           <span>{t("resource.unsupported")}</span>
         )
@@ -623,6 +649,7 @@ export function ControlHost(props: ControlHostProps) {
           }
           // The value never shows again, so a press beside the dialog does not lose it.
           onOutside={() => copied.current}
+          finalFocus={props.createIn === undefined ? undefined : () => buttonRef.current}
         />
       )}
       {control.kind === "panel" && control.widget === "audit_entry" && panelOpen ? (
@@ -655,6 +682,7 @@ function ControlButton({
   name,
   reasonId,
   onClick,
+  buttonRef,
 }: {
   control: ControlJson;
   look: ControlLook;
@@ -667,6 +695,7 @@ function ControlButton({
   name: string | undefined;
   reasonId: string | undefined;
   onClick: () => void;
+  buttonRef?: ReactRef<HTMLButtonElement>;
 }) {
   const row = place === "row";
   const panel = control.kind === "panel";
@@ -680,6 +709,7 @@ function ControlButton({
         : look.icon;
   return (
     <Button
+      ref={buttonRef}
       // A row's controls are ghost buttons; the primary action of a screen is its only accent.
       variant={row ? "ghost" : primary ? "primary" : "secondary"}
       {...(row ? { "data-row-control": "" } : {})}
@@ -859,16 +889,19 @@ export function HeaderControls({
   resource,
   scope,
   place = "header",
+  createIn = null,
 }: {
   controls: readonly ControlJson[];
   resource: ResourceJson;
   scope: RefScope;
   /** `part` for the header of a table that is only a part of its screen. */
   place?: "header" | "part";
+  /** Shows the button of the create control there instead. */
+  createIn?: HTMLElement | null;
 }) {
   if (controls.length === 0) return null;
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden">
       {controls.map((control, index) => (
         <ControlHost
           key={index}
@@ -877,6 +910,7 @@ export function HeaderControls({
           scope={scope}
           mode="button"
           place={place}
+          createIn={createIn}
         />
       ))}
     </div>

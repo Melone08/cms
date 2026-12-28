@@ -17,6 +17,7 @@ import {
   UserMinus,
   type LucideIcon,
 } from "lucide-react";
+import { SCREEN_ICONS } from "../app/navIcons";
 import type { t } from "../i18n";
 import type { ColumnJson, ControlJson, TableJson } from "./types";
 
@@ -63,6 +64,8 @@ export interface TableLayout {
   filterTitle: Key;
   /** The rows of the table, counted, instead of the resource's own label. */
   count: Key | null;
+  /** The icon of the table without rows, and what there is to know about that. */
+  empty: { icon: LucideIcon; hint: Key | null };
 }
 
 const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
@@ -92,6 +95,7 @@ const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
     leadInTable: true,
     wide: new Set(["created_at"]),
     intro: ShieldCheck,
+    empty: { icon: SCREEN_ICONS.tokens, hint: null },
   },
   audit_list: {
     title: ["code", "target"],
@@ -106,12 +110,14 @@ const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
       leaf: "audit.allItems",
     },
     filterTitle: "audit.filterTitle",
+    empty: { icon: SCREEN_ICONS.audit, hint: null },
   },
   redirect_list: {
     title: ["from"],
     lines: [{ columns: ["template"] }, { columns: ["type", "origin"] }],
     end: null,
     wide: new Set(["created_at"]),
+    empty: { icon: SCREEN_ICONS.redirects, hint: "redirects.emptyText" },
   },
   trash_list: {
     title: ["label"],
@@ -123,6 +129,7 @@ const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
     intro: Clock,
     all: { group: "trash.group.all" },
     count: "trash.emptiedItem",
+    empty: { icon: SCREEN_ICONS.trash, hint: null },
   },
 };
 
@@ -155,6 +162,7 @@ export function tableLayout(table: TableJson, hasDetail: boolean): TableLayout {
     all: {},
     filterTitle: "list.filters",
     count: null,
+    empty: { icon: SCREEN_ICONS.extension, hint: null },
     ...(TABLES[table.read] === undefined ? {} : { lead: null, ...TABLES[table.read] }),
   };
 }

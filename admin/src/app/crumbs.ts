@@ -3,6 +3,7 @@
 import type { ScreenState } from "./adminRouter";
 import { pickLabel, t, type Language } from "../i18n";
 import { contentTypeOf, panelOf, type SchemaDescription, type SitePlace } from "../data/schema";
+import { screenErrorView } from "../data/errors";
 import { plain } from "../data/resources";
 import type { ResourceDescription } from "../resource/types";
 import type { Crumb } from "../ui/Breadcrumbs";
@@ -97,7 +98,11 @@ function extensionTrail(screen: ScreenState, description: ResourceDescription): 
   ];
 }
 
-/** The breadcrumbs of the current screen; none on an error screen. */
+/**
+ * The breadcrumbs of the current screen. Of a screen that failed to load or refuses the item only
+ * the panel or the screen itself is known; what was not found or is denied has none, since its
+ * place may not be told.
+ */
 export function crumbsFor(
   screen: ScreenState,
   schema: SchemaDescription | null,
@@ -105,7 +110,19 @@ export function crumbsFor(
   language: Language,
   description: ResourceDescription,
 ): Crumb[] {
-  if (screen.error !== null || screen.screen === null) return [];
+  if (screen.screen === null) return [];
+  if (screen.error !== null) {
+    const view = screenErrorView(screen.error.kind);
+    if (view !== "load" && view !== "not_allowed") return [];
+    const handle = screen.params["panel"];
+    if (handle !== undefined) {
+      const panel =
+        schema === null || place === null ? null : panelOf(schema, place.group.handle, handle);
+      return panel === null ? [] : [{ label: pickLabel(panel.label, language) }];
+    }
+    const fixed = FIXED[screen.screen];
+    return fixed === undefined ? [] : [{ label: t(fixed) }];
+  }
   const props = screen.props;
   if (screen.view === "panel.list" || screen.view === "panel.tree") {
     if (schema === null || place === null) return [];

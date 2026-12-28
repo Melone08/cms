@@ -65,7 +65,7 @@ test("RV-287 a chrome chunk that fails after the reload shows the crash screen w
   await expect(loadChrome()).rejects.toThrow();
   expect(reload).toHaveBeenCalledTimes(1);
   mount();
-  expect(await screen.findByText(CRASH)).toBeTruthy();
+  expect(await screen.findByText(english["error.crashTitle"])).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
   expect(await screen.findByText("home")).toBeTruthy();
   expect(load).toHaveBeenCalledTimes(2);
@@ -81,7 +81,7 @@ test("RV-287 a chrome chunk that fails once loads after one reload", async () =>
   await loadChrome();
   mount();
   expect(await screen.findByRole("navigation", { name: "Main" })).toBeTruthy();
-  expect(screen.queryByText(CRASH)).toBeNull();
+  expect(screen.queryByText(english["error.crashTitle"])).toBeNull();
   expect(reload).toHaveBeenCalledTimes(1);
 });
 

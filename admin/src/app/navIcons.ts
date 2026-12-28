@@ -59,7 +59,7 @@ export function screenIcon(
   schema: SchemaDescription | null,
   place: SitePlace | null,
 ): LucideIcon | null {
-  if (screen.error !== null || screen.screen === null) return null;
+  if (screen.screen === null) return null;
   const handle = screen.screen === "panel" ? screen.params["panel"] : leafPanel(screen);
   if (handle !== undefined && handle !== null && schema !== null && place !== null) {
     const panel = panelOf(schema, place.group.handle, handle);

@@ -41,6 +41,8 @@ import { pickLabel, t, useLanguage } from "../i18n";
 import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { Button, buttonClass } from "../ui/Button";
+import { ListEmptyDrawing } from "../ui/drawings/ListEmptyDrawing";
+import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { SearchInput } from "../ui/SearchInput";
@@ -865,21 +867,23 @@ export default function View({ props }: ViewProps) {
         <ScreenHeading title={panelName} />
         {emptySubtree ? null : addControl}
       </ActionBar>
-      <ScreenToolbar>
-        <SearchInput
-          wide={phone}
-          label={t("list.search", { panel: panelName })}
-          value={text}
-          onChange={(event) => {
-            onSearch(event.target.value);
-          }}
-        />
-        {searching ? (
-          <span className="ml-auto shrink-0 text-sm text-muted">
-            {t("tree.matches", { n: matches })}
-          </span>
-        ) : null}
-      </ScreenToolbar>
+      {emptySubtree ? null : (
+        <ScreenToolbar>
+          <SearchInput
+            wide={phone}
+            label={t("list.search", { panel: panelName })}
+            value={text}
+            onChange={(event) => {
+              onSearch(event.target.value);
+            }}
+          />
+          {searching ? (
+            <span className="ml-auto shrink-0 text-sm text-muted">
+              {t("tree.matches", { n: matches })}
+            </span>
+          ) : null}
+        </ScreenToolbar>
+      )}
       <div
         ref={wrapper}
         className={clsx(
@@ -927,12 +931,13 @@ export default function View({ props }: ViewProps) {
         <p className="text-base text-muted">{t("tree.searchCapped")}</p>
       ) : null}
       {emptySubtree ? (
-        <div className="flex flex-col items-center gap-4 py-10 text-center">
-          <p className="text-lg font-semibold text-text">
-            {t("list.empty", { plural: firstPlural })}
-          </p>
+        <EmptyState
+          fill="part"
+          drawing={<ListEmptyDrawing />}
+          heading={t("list.empty", { plural: firstPlural })}
+        >
           {addControl}
-        </div>
+        </EmptyState>
       ) : null}
 
       {moving === null ? null : (

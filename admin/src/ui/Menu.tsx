@@ -15,6 +15,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Why the item is not available: its accessible description. */
   description?: string;
+  /** The key that does the same, at the end of the item; a phone leaves it out. */
+  shortcut?: string;
   /** The items of a submenu. */
   children?: readonly MenuItem[];
   /** The item destroys or takes something away: its text is `danger` (admin-visual.md 5). */
@@ -102,6 +104,11 @@ function Items({ items }: { items: readonly MenuItem[] }) {
             className={clsx(ITEM, item.danger === true && "text-danger data-disabled:text-muted")}
           >
             <ItemText item={item} descriptionId={descriptionId(item, index)} />
+            {item.shortcut === undefined ? null : (
+              <span aria-hidden="true" className="text-sm text-muted max-md:hidden">
+                {item.shortcut}
+              </span>
+            )}
           </Base.Item>
         ) : (
           <Base.CheckboxItem

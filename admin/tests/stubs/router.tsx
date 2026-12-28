@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { AdminRouter, ScreenState } from "../../src/app/adminRouter";
-import { useDelayedFlag } from "../../src/app/pending";
+import { useDelayed } from "../../src/app/pending";
 
 export interface RouterStub {
   router: AdminRouter;
@@ -34,7 +34,7 @@ const EMPTY: ScreenState = {
 
 export function createRouterStub(initial: Partial<ScreenState> = {}): RouterStub {
   let screen: ScreenState = { ...EMPTY, ...initial };
-  let navigating = false;
+  let navigating: string | null = null;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -52,12 +52,12 @@ export function createRouterStub(initial: Partial<ScreenState> = {}): RouterStub
       screen = { ...screen, ...next };
       notify();
     },
-    startNavigation() {
-      navigating = true;
+    startNavigation(to) {
+      navigating = to;
       notify();
     },
     finishNavigation(next) {
-      navigating = false;
+      navigating = null;
       if (next !== undefined) screen = { ...screen, ...next };
       notify();
     },
@@ -74,7 +74,7 @@ export function createRouterStub(initial: Partial<ScreenState> = {}): RouterStub
       screenProps: (target, params, only) =>
         Promise.resolve(stub.screenProps?.(target, params, only) ?? null),
       useScreen: () => useSyncExternalStore(subscribe, () => screen),
-      usePending: () => useDelayedFlag(useSyncExternalStore(subscribe, () => navigating)),
+      usePending: () => useDelayed(useSyncExternalStore(subscribe, () => navigating)),
       setGuard: () => {},
       Link: ({ to, children, ...rest }) => (
         <a {...rest} href={to}>

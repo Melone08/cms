@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { readFailure } from "../../app/actions";
 import { ScreenToolbar } from "../../app/ActionBar";
 import { SortFields, type ListSort, type SortColumn } from "../../app/ListFilterSheet";
+import { NoMatches } from "../../app/NoMatches";
 import { ReadFailureAlert } from "../../app/ReadFailureAlert";
 import { useData } from "../../data/context";
 import { useSchema } from "../../data/schema";
@@ -30,6 +31,7 @@ import { Badge } from "../../ui/Badge";
 import { Button, IconButton } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { DialogActions } from "../../ui/DialogActions";
+import { EmptyState } from "../../ui/EmptyState";
 import { FIELD } from "../../ui/field";
 import { Combobox, type ComboboxOption } from "../../ui/Combobox";
 import { Icon } from "../../ui/Icon";
@@ -431,6 +433,8 @@ export interface ResourceTableProps {
   idBase: string;
   /** The table is part of another screen: a leaf slot, in rows of a few lines and no full width. */
   slot?: boolean;
+  /** The table is the screen: without rows it says so in the middle of it, with this action. */
+  emptyAction?: ReactNode;
   /** Reads the rows again with the same query; the screen's reload by default. */
   reload?: () => void;
   /** The error of a read of the rows the table owner made itself, with its retry. */
@@ -554,6 +558,7 @@ export function ResourceTable(props: ResourceTableProps) {
     return undefined;
   };
 
+  const screenful = props.emptyAction !== undefined;
   const failed = props.failure !== undefined && props.failure !== null;
   const loading = props.rows === null && !failed;
   const columnOf = (name: string): ColumnJson | undefined => names.get(name);
@@ -764,13 +769,31 @@ export function ResourceTable(props: ResourceTableProps) {
     );
   } else if (rows.length === 0 && !isFiltered) {
     content =
-      table.empty === null ? null : (
+      table.empty === null ? null : screenful ? (
+        <EmptyState
+          fill="toolbar"
+          icon={layout.empty.icon}
+          heading={textOf(table.empty, textScope)}
+          text={layout.empty.hint === null ? null : t(layout.empty.hint)}
+        >
+          {props.emptyAction}
+        </EmptyState>
+      ) : (
         <p className={clsx("text-base text-text", !slot && "py-4")}>
           {textOf(table.empty, textScope)}
         </p>
       );
   } else if (rows.length === 0) {
-    content = (
+    content = screenful ? (
+      <NoMatches
+        heading={
+          table.filtered_empty === null
+            ? t("relation.noResults")
+            : textOf(table.filtered_empty, textScope)
+        }
+        onClear={clear}
+      />
+    ) : (
       <div className={clsx("flex flex-col items-start gap-3", !slot && "py-4")}>
         <p className="text-base text-text">
           {table.filtered_empty === null ? "" : textOf(table.filtered_empty, textScope)}
@@ -1085,7 +1108,7 @@ export function ResourceTable(props: ResourceTableProps) {
         )
       ) : (
         <>
-          {toolbar === null ? null : (
+          {toolbar === null || (screenful && unfilteredEmpty) ? null : (
             <div role="search">
               <ScreenToolbar className={clsx("border-b-0!", compact && "flex-nowrap!")}>
                 {toolbar}
@@ -1097,7 +1120,7 @@ export function ResourceTable(props: ResourceTableProps) {
               className={clsx(
                 "flex items-start gap-2.5 text-body [&>svg]:shrink-0 [&>svg]:text-muted",
                 // Below the toolbar it belongs to it; without one it stands in its place.
-                toolbar === null
+                toolbar === null || (screenful && unfilteredEmpty)
                   ? "pt-1 pb-4 text-base [&>svg]:my-0.5"
                   : "-mt-5 pb-4.5 text-sm [&>svg]:my-px",
               )}

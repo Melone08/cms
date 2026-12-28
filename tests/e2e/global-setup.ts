@@ -268,6 +268,7 @@ export function appEnvironment(
     env["SERVER_PORT"] = String(port);
   }
   Object.assign(env, {
+    APP_NAME: "Northbound",
     APP_ENV: "production",
     APP_DEBUG: "false",
     APP_KEY: TEST_APP_KEY,

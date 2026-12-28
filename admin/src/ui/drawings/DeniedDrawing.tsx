@@ -1,39 +1,31 @@
-import {
-  BlueprintGrid,
-  COS30,
-  Drawing,
-  RegistrationMarks,
-  StatusDimension,
-  num,
-  type DrawingProps,
-} from "./shared";
+import { Drawing, PANEL, StatusDimension } from "./shared";
 
-/** A point on the panel's 220 × 250 face, from its top-left corner, in drawing coordinates. */
-function onFace(x: number, y: number): string {
-  return `${num(222.06 + COS30 * x)} ${num(70 + x / 2 + y)}`;
-}
-
-/** The 45° hatch of the face: a line every 16 px down its left edge, clipped to the face. */
-const HATCH = Array.from({ length: 29 }, (_, i) => {
-  const c = 10 + 16 * i;
-  const from = onFace(Math.max(0, c - 250), Math.min(c, 250));
-  const to = onFace(Math.min(c, 220), Math.max(0, c - 220));
-  return `M${from}L${to}`;
-}).join("");
-
-/** The drawing of the permission-denied screen: the panel solid, hatched shut. */
-export function DeniedDrawing({ className }: DrawingProps) {
+/** The drawing of the permission-denied screen: a hatched panel with a lock. */
+export function DeniedDrawing() {
   return (
-    <Drawing width={600} height={524} className={className}>
-      <BlueprintGrid top={30} height={460} />
-      <g className="fill-surface stroke-illustration-line" strokeLinejoin="round">
-        <path d="M412.6 430 419.5 426V176L412.6 180Z" />
-        <path d="M222.1 70 412.6 180 419.5 176 229 66Z" />
-        <path d="M222.1 320 412.6 430V180L222.1 70Z" />
+    <Drawing>
+      <path
+        d={PANEL}
+        className="fill-surface stroke-illustration-line"
+        strokeWidth={1.3}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M119 46L130 41.3M119 56L140 47.1M119 66L150 52.9M119 76L160 58.7M119 86L170 64.4M119 96L180 70.2M119 106L190 76M119 116L200 81.7M119 126L210 87.5M122 134.7L220 93.3M132 140.5L230 99M142 146.3L240 104.8M152 152L242 114M162 157.8L242 124M172 163.6L242 134M182 169.4L242 144M192 175.1L242 154M202 180.9L242 164M212 186.7L242 174M222 192.4L242 184M232 198.2L242 194"
+        className="stroke-illustration-line"
+        strokeWidth={0.95}
+        opacity={0.42}
+      />
+      <g
+        transform="translate(166 98) skewY(30)"
+        className="fill-surface stroke-accent"
+        strokeWidth={1.7}
+      >
+        <path d="M5 11V5a9 9 0 0 1 18 0v6" />
+        <rect y={11} width={28} height={22} rx={1} />
+        <path d="M14 19v6" />
       </g>
-      <path d={HATCH} className="stroke-illustration-line" strokeOpacity={0.28} />
       <StatusDimension status="403" />
-      <RegistrationMarks x={[69, 521]} y={[2, 513]} />
     </Drawing>
   );
 }

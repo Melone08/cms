@@ -607,7 +607,8 @@ test("AC-AEXT-12 the audit log's Action filter lists the core codes, then the ex
     screen: "audit",
     view: "resource.index",
     params: {},
-    query: {},
+    // A log without entries has no filters while none is set.
+    query: { q: "none" },
   });
   render(
     <ResourceProviders data={createDataStub()} router={router.router} description={described}>

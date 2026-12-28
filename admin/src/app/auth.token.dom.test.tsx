@@ -31,7 +31,7 @@ function failingOnce(failure: AdminError, answer: unknown) {
   };
 }
 
-test("a rejected reset check shows error.actionFailed instead of the invalid-link message; Try again checks again", async () => {
+test("a rejected reset check says the link was not checked, not the invalid-link message; Try again checks again", async () => {
   window.history.replaceState(null, "", "#reset-token");
   const stub = failingOnce(new AdminError("internal", 500, "boom"), { token_state: "pending" });
   render(
@@ -43,18 +43,18 @@ test("a rejected reset check shows error.actionFailed instead of the invalid-lin
     </FormProviders>,
   );
 
-  expect(await screen.findByText(t("error.actionFailed"))).toBeDefined();
+  expect(await screen.findByText(t("auth.link.uncheckedTitle"))).toBeDefined();
   expect(screen.queryByText(t("auth.reset.invalid"))).toBeNull();
   expect(screen.queryByText(t("auth.reset.requestNew"))).toBeNull();
 
   await userEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
 
   expect(await screen.findByLabelText(t("auth.reset.newPassword"))).toBeDefined();
-  expect(screen.queryByText(t("error.actionFailed"))).toBeNull();
+  expect(screen.queryByText(t("auth.link.uncheckedTitle"))).toBeNull();
   expect(stub.calls()).toBe(2);
 });
 
-test("a rejected invitation check shows error.actionFailed instead of the expired message; Try again checks again", async () => {
+test("a rejected invitation check says the link was not checked, not the expired message; Try again checks again", async () => {
   window.history.replaceState(null, "", "#invite-token");
   const stub = failingOnce(new AdminError("network", 0, "offline"), {
     token_state: "pending",
@@ -69,7 +69,7 @@ test("a rejected invitation check shows error.actionFailed instead of the expire
     </FormProviders>,
   );
 
-  expect(await screen.findByText(t("error.actionFailed"))).toBeDefined();
+  expect(await screen.findByText(t("auth.link.uncheckedTitle"))).toBeDefined();
   expect(screen.queryByText(t("auth.invite.expired"))).toBeNull();
 
   await userEvent.click(screen.getByRole("button", { name: t("common.tryAgain") }));
@@ -77,6 +77,6 @@ test("a rejected invitation check shows error.actionFailed instead of the expire
   expect(
     await screen.findByText(t("auth.invite.text", { email: "ivy@oxleaf.test" })),
   ).toBeDefined();
-  expect(screen.queryByText(t("error.actionFailed"))).toBeNull();
+  expect(screen.queryByText(t("auth.link.uncheckedTitle"))).toBeNull();
   expect(stub.calls()).toBe(2);
 });

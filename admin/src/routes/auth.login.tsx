@@ -1,15 +1,18 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import { useAdminRouter } from "../app/adminRouter";
+import { appName } from "../app/appName";
+import { enteredEmail, rememberEmail } from "../app/auth";
 import { forgetFlash, takeFlash, type Flash } from "../app/flash";
 import { signInTarget } from "../app/redirect";
 import { useDocumentTitle } from "../app/title";
 import { useData } from "../data/context";
 import { AdminError, retryAfterSeconds } from "../data/errors";
 import { t } from "../i18n";
-import { AuthCard } from "../ui/AuthCard";
+import { AUTH_BUTTON, AUTH_LINK, AuthCard } from "../ui/AuthCard";
+import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Link } from "../ui/Link";
-import { TextInput } from "../ui/TextInput";
+import { PasswordInput, TextInput } from "../ui/TextInput";
 
 /** The flash of the previous screen, read once when the screen mounts. */
 function useFlash(): Flash | null {
@@ -26,11 +29,11 @@ export default function View() {
   const router = useAdminRouter();
   const screen = router.useScreen();
   const flash = useFlash();
-  const title = t("auth.signIn.title");
+  const title = t("auth.signIn.title", { app: appName() });
   useDocumentTitle(title);
   const alertId = useId();
   const passwordRef = useRef<HTMLInputElement>(null);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(enteredEmail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,17 +63,18 @@ export default function View() {
 
   return (
     <AuthCard title={title}>
-      {flash === null ? null : (
-        <p role="status" className="mb-4 text-base text-success">
-          {flash === "signedOut" ? t("auth.signedOut") : t("auth.reset.done")}
-        </p>
+      {flash === null || error !== null ? null : (
+        <Banner
+          tone="success"
+          title={flash === "signedOut" ? t("auth.signedOut") : t("auth.reset.done")}
+        />
       )}
       {error === null ? null : (
-        <p id={alertId} role="alert" className="mb-4 text-base text-danger">
-          {error}
-        </p>
+        <div id={alertId}>
+          <Banner tone="danger" title={error} />
+        </div>
       )}
-      <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+      <form className="flex flex-col gap-5 max-md:gap-4.5" onSubmit={(event) => void submit(event)}>
         <TextInput
           label={t("auth.email")}
           type="email"
@@ -79,16 +83,15 @@ export default function View() {
           autoFocus
           required
           value={email}
-          aria-invalid={error === null ? undefined : true}
           aria-describedby={error === null ? undefined : alertId}
           onChange={(event) => {
             setEmail(event.target.value);
+            rememberEmail(event.target.value);
           }}
         />
-        <TextInput
+        <PasswordInput
           ref={passwordRef}
           label={t("auth.password")}
-          type="password"
           name="password"
           autoComplete="current-password"
           required
@@ -99,13 +102,13 @@ export default function View() {
             setPassword(event.target.value);
           }}
         />
-        <Button type="submit" variant="primary" busy={busy}>
+        <Button type="submit" variant="primary" busy={busy} className={AUTH_BUTTON}>
           {t("auth.signIn.submit")}
         </Button>
       </form>
-      <p className="mt-4 text-center">
-        <Link to="/admin/forgot-password">{t("auth.forgot.link")}</Link>
-      </p>
+      <Link to="/admin/forgot-password" className={AUTH_LINK}>
+        {t("auth.forgot.link")}
+      </Link>
     </AuthCard>
   );
 }

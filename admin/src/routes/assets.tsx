@@ -9,12 +9,10 @@ import {
   LayoutGrid,
   List,
   Pencil,
-  SearchX,
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
   Upload,
-  X,
   ChevronDown,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -60,6 +58,7 @@ import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { Button, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { AssetsEmptyDrawing } from "../ui/drawings/AssetsEmptyDrawing";
+import { NoMatches } from "../app/NoMatches";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
 import { Link } from "../ui/Link";
@@ -907,40 +906,21 @@ export default function View({ props }: ViewProps) {
           </div>
 
           {empty ? (
-            <div className="flex flex-1 items-center justify-center pb-10">
-              <EmptyState
-                drawing={
-                  <span className="mx-auto block max-w-[355px]">
-                    <AssetsEmptyDrawing />
-                  </span>
-                }
-                heading={<h2 className="text-xl font-semibold text-text">{t("assets.empty")}</h2>}
-              >
-                {mayUpload ? (
-                  <>
-                    <p className="text-base text-muted">
-                      {folder === null
-                        ? t("assets.emptyLibrary")
-                        : t(phone ? "assets.emptyPhone" : "assets.emptyText", {
-                            folder: folderName,
-                          })}
-                    </p>
-                    <span className="pt-2">{uploadButton}</span>
-                  </>
-                ) : null}
-              </EmptyState>
-            </div>
+            <EmptyState
+              drawing={<AssetsEmptyDrawing />}
+              heading={t("assets.empty")}
+              text={
+                !mayUpload
+                  ? null
+                  : folder === null
+                    ? t("assets.emptyLibrary")
+                    : t(phone ? "assets.emptyPhone" : "assets.emptyText", { folder: folderName })
+              }
+            >
+              {mayUpload ? uploadButton : null}
+            </EmptyState>
           ) : rows.total === 0 && filtered ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-5 py-10 text-center">
-              <span className="flex size-13.5 items-center justify-center bg-bg text-muted">
-                <Icon icon={SearchX} name="search-x" size={20} />
-              </span>
-              <h2 className="text-lg font-semibold text-text">{t("assets.filteredEmpty")}</h2>
-              <Button onClick={clearFilters}>
-                <Icon icon={X} name="x" />
-                {t("list.clearFilters")}
-              </Button>
-            </div>
+            <NoMatches heading={t("assets.filteredEmpty")} onClear={clearFilters} />
           ) : (
             <>
               {view === "list" || phone ? null : (

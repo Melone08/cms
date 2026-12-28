@@ -33,9 +33,7 @@ test("AC-KEY-01 ? opens the shortcut map in the platform's form", async ({ page 
 
   const dialog = shortcutsDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("row").filter({ hasText: "Ctrl K" })).toContainText(
-    "Open the command palette",
-  );
+  await expect(dialog.getByRole("row").filter({ hasText: "Ctrl K" })).toContainText("Open search");
   await expect(dialog.getByRole("row").filter({ hasText: "Ctrl S" })).toContainText(
     "Save and stay",
   );

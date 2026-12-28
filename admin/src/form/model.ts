@@ -69,7 +69,7 @@ export interface FormState {
 
 /** Where the form's toasts go. */
 export interface FormToasts {
-  success(text: string): void;
+  success(text: string, action?: { label: string; onClick: () => void }): void;
   error(text: string): void;
   persistent(text: string, retry?: () => void): void;
 }
@@ -83,6 +83,10 @@ export interface FormTexts {
   created?: () => string;
   /** The toast of a publish, from the output of `PublishLeaf`. */
   published?: (output: Readonly<Record<string, unknown>>) => string;
+  /** What that toast leads to: the redirects the publish made. */
+  publishedAction?: (
+    output: Readonly<Record<string, unknown>>,
+  ) => { label: string; onClick: () => void } | undefined;
   /**
    * The persistent toast of a save that sites following this one could not take, in place of
    * `saved`: the output's `sync_skipped`.
@@ -877,7 +881,10 @@ export function createLeafForm(options: LeafFormOptions): LeafForm {
         return false;
       }
       if (options.texts?.published !== undefined)
-        options.toasts?.success(options.texts.published(output));
+        options.toasts?.success(
+          options.texts.published(output),
+          options.texts.publishedAction?.(output),
+        );
       if (leaf === null) await openCreated();
       else await options.reload?.();
       return true;

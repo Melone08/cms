@@ -15,7 +15,7 @@ export interface ToastAction {
 export interface Toasts {
   /**
    * A success or info toast: `role="status"`, gone after 5 seconds, or after 10 seconds when it
-   * offers an action.
+   * offers an action, or with "Dismiss".
    */
   success(text: string, action?: ToastAction): void;
   /** What went through only in part: `role="status"`, gone after 10 seconds or with "Dismiss". */
@@ -84,7 +84,7 @@ export function ToastRegion() {
     <Base.Portal>
       <Base.Viewport
         aria-label={t("toast.region")}
-        className="fixed right-4 bottom-[calc(var(--spacing-dock)+1rem)] z-40 flex w-90 max-w-[calc(100vw-2rem)] flex-col gap-2"
+        className="fixed right-4 bottom-[calc(var(--spacing-dock)+1rem)] z-40 flex w-112 max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         {toasts.map((toast) => {
           const kind: Kind =
@@ -122,7 +122,7 @@ export function ToastRegion() {
                 {toast.actionProps === undefined ? null : (
                   <button
                     type="button"
-                    className="text-sm leading-5 font-medium text-accent"
+                    className="shrink-0 text-sm leading-5 font-medium text-accent"
                     onClick={(event) => {
                       toast.actionProps?.onClick?.(event);
                       close(toast.id);
@@ -131,19 +131,17 @@ export function ToastRegion() {
                     {toast.actionProps.children}
                   </button>
                 )}
-                {kind === "success" ? null : (
-                  <button
-                    type="button"
-                    aria-label={t("common.dismiss")}
-                    title={t("common.dismiss")}
-                    className="relative -my-0.5 inline-flex size-6 items-center justify-center text-muted before:absolute before:-inset-2.5 hover:text-text"
-                    onClick={() => {
-                      close(toast.id);
-                    }}
-                  >
-                    <Icon icon={X} name="x" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-label={t("common.dismiss")}
+                  title={t("common.dismiss")}
+                  className="relative -my-0.5 inline-flex size-6 shrink-0 items-center justify-center text-muted before:absolute before:-inset-2.5 hover:text-text"
+                  onClick={() => {
+                    close(toast.id);
+                  }}
+                >
+                  <Icon icon={X} name="x" />
+                </button>
               </Base.Content>
             </Base.Root>
           );

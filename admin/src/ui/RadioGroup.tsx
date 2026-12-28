@@ -15,7 +15,8 @@ export interface RadioOption<V extends string> {
 /**
  * A labelled group of radio buttons; the group's accessible name is `label`. `segmented` draws the
  * options as one segmented control with the label hidden (the command palette's scope); `wide` lets
- * it fill its column.
+ * it fill its column; `labelled` shows the group's label above it, and that of each option after its
+ * icon.
  */
 export function RadioGroup<V extends string>({
   label,
@@ -25,6 +26,7 @@ export function RadioGroup<V extends string>({
   disabled,
   variant = "default",
   wide = false,
+  labelled = false,
 }: {
   label: string;
   value: V;
@@ -33,14 +35,24 @@ export function RadioGroup<V extends string>({
   disabled?: boolean;
   variant?: "default" | "segmented";
   wide?: boolean;
+  labelled?: boolean;
 }) {
   const labelId = useId();
   const segmented = variant === "segmented";
   return (
     <div
-      className={segmented ? (wide ? "flex" : "inline-flex shrink-0") : "flex flex-col gap-[7px]"}
+      className={
+        segmented && !labelled
+          ? wide
+            ? "flex"
+            : "inline-flex shrink-0"
+          : "flex flex-col gap-[7px]"
+      }
     >
-      <span id={labelId} className={segmented ? "sr-only" : "text-base font-medium text-text"}>
+      <span
+        id={labelId}
+        className={segmented && !labelled ? "sr-only" : "text-base font-medium text-text"}
+      >
         {label}
       </span>
       <Base
@@ -53,7 +65,10 @@ export function RadioGroup<V extends string>({
         }}
         className={
           segmented
-            ? clsx("inline-flex gap-px rounded-md bg-surface-sunken p-[3px]", wide && "w-full")
+            ? clsx(
+                "inline-flex gap-px self-start rounded-md bg-surface-sunken p-[3px]",
+                wide && "w-full",
+              )
             : "flex flex-wrap gap-4"
         }
       >
@@ -62,7 +77,7 @@ export function RadioGroup<V extends string>({
             <Radio.Root
               key={option.value}
               value={option.value}
-              title={option.icon === undefined ? undefined : option.label}
+              title={option.icon === undefined || labelled ? undefined : option.label}
               className={clsx(
                 "inline-flex items-center justify-center h-[calc(var(--spacing-control)-7px)] rounded-sm px-[11px] text-sm whitespace-nowrap text-muted hover:text-text",
                 "data-checked:bg-surface data-checked:font-medium data-checked:text-text",
@@ -73,7 +88,7 @@ export function RadioGroup<V extends string>({
               ) : (
                 <>
                   <Icon icon={option.icon} name="option" />
-                  <span className="sr-only">{option.label}</span>
+                  <span className={labelled ? "ml-1.5" : "sr-only"}>{option.label}</span>
                 </>
               )}
             </Radio.Root>

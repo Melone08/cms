@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
+import { setAppName } from "./app/appName";
 import { loadChrome } from "./app/chromeLoader";
 import { createAppRouter, createBrowserHistory, createQueryClient } from "./app/router";
 import { createViewLoader, DOCUMENT_PAGE } from "./app/views";
@@ -24,6 +25,7 @@ const boot = readBoot(document);
 // Before the first render: the theme of the setting, and the bundle of the language, so no key is
 // ever rendered untranslated.
 applyTheme(boot.theme);
+setAppName(boot.app_name);
 await setLanguage(boot.language);
 
 // Local backups of unsaved edits older than seven days go at boot, in a chunk of their own so the

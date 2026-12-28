@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 
 /**
- * An icon of `lucide-react`, 16 or 20 px. Decorative (`aria-hidden`) unless it has a label.
+ * An icon of `lucide-react`, 16 or 20 px, 27 in an empty state. Decorative (`aria-hidden`) unless it has a label.
  * `name` becomes `data-icon`, so a test can tell icon shapes apart.
  */
 export function Icon({
@@ -13,7 +13,7 @@ export function Icon({
 }: {
   icon: LucideIcon;
   name: string;
-  size?: 16 | 20;
+  size?: 16 | 20 | 27;
   label?: string;
   filled?: boolean;
 }) {

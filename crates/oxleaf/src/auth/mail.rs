@@ -18,6 +18,7 @@ use laravel::mail::{Mailable, Message};
 
 use super::{AdminLanguage, store::UserRecord};
 use crate::action::{Error, ErrorData, ErrorKind};
+use crate::site::app_name;
 use crate::storage::Tx;
 
 /// Which of the two mails.
@@ -36,25 +37,27 @@ impl Kind {
         }
     }
 
-    /// The subject in a language.
-    const fn subject(self, language: AdminLanguage) -> &'static str {
+    /// The subject in a language; `app` is the name of the website ([`app_name`]).
+    fn subject(self, language: AdminLanguage, app: &str) -> String {
         match (self, language) {
-            (Kind::Invitation, AdminLanguage::En) => "You're invited to Oxleaf",
-            (Kind::Invitation, AdminLanguage::Nl) => "Je bent uitgenodigd voor Oxleaf",
-            (Kind::PasswordReset, AdminLanguage::En) => "Reset your Oxleaf password",
-            (Kind::PasswordReset, AdminLanguage::Nl) => "Stel je Oxleaf-wachtwoord opnieuw in",
+            (Kind::Invitation, AdminLanguage::En) => format!("You're invited to {app}"),
+            (Kind::Invitation, AdminLanguage::Nl) => format!("Je bent uitgenodigd voor {app}"),
+            (Kind::PasswordReset, AdminLanguage::En) => format!("Reset your {app} password"),
+            (Kind::PasswordReset, AdminLanguage::Nl) => {
+                format!("Stel je wachtwoord voor {app} opnieuw in")
+            }
         }
     }
 
     /// The body in a language: the English text, and a Dutch text that says the same.
-    fn text(self, language: AdminLanguage, name: &str, link: &str) -> String {
+    fn text(self, language: AdminLanguage, app: &str, name: &str, link: &str) -> String {
         match (self, language) {
             (Kind::Invitation, AdminLanguage::En) => format!(
-                "Hi {name}, you've been invited to manage content in Oxleaf. Set your password \
+                "Hi {name}, you've been invited to manage content in {app}. Set your password \
                  within 7 days: {link}"
             ),
             (Kind::Invitation, AdminLanguage::Nl) => format!(
-                "Hoi {name}, je bent uitgenodigd om content te beheren in Oxleaf. Stel je \
+                "Hoi {name}, je bent uitgenodigd om content te beheren in {app}. Stel je \
                  wachtwoord binnen 7 dagen in: {link}"
             ),
             (Kind::PasswordReset, AdminLanguage::En) => format!(
@@ -103,17 +106,20 @@ impl<'a> From<&'a UserRecord> for Recipient<'a> {
     }
 }
 
-/// What both mails hold: the name they greet, their language and their one link.
+/// What both mails hold: the website they are about, the name they greet, their language and their
+/// one link.
 #[derive(Clone)]
 struct Letter {
+    app: String,
     name: String,
     language: AdminLanguage,
     link: String,
 }
 
 impl Letter {
-    fn new(kind: Kind, admin_origin: &str, to: Recipient<'_>, token: &str) -> Letter {
+    fn new(kind: Kind, app: String, admin_origin: &str, to: Recipient<'_>, token: &str) -> Letter {
         Letter {
+            app,
             name: to.name.to_owned(),
             language: to.language,
             link: kind.link(admin_origin, token),
@@ -122,8 +128,8 @@ impl Letter {
 
     fn message(&self, kind: Kind) -> Message {
         Message::new()
-            .subject(kind.subject(self.language))
-            .text(kind.text(self.language, &self.name, &self.link))
+            .subject(kind.subject(self.language, &self.app))
+            .text(kind.text(self.language, &self.app, &self.name, &self.link))
     }
 
     /// The `Debug` form: the link's token is left out.
@@ -215,7 +221,13 @@ pub(crate) async fn send_invitation(
     token: &str,
 ) -> Result<(), Error> {
     let admin_origin = tx.shared().sites.admin_origin().to_owned();
-    let mail = InvitationMail(Letter::new(Kind::Invitation, &admin_origin, to, token));
+    let mail = InvitationMail(Letter::new(
+        Kind::Invitation,
+        app_name(),
+        &admin_origin,
+        to,
+        token,
+    ));
     send(to.email, mail, token).await
 }
 
@@ -234,7 +246,13 @@ pub(crate) async fn send_password_reset(
     token: &str,
 ) -> Result<(), Error> {
     let admin_origin = tx.shared().sites.admin_origin().to_owned();
-    let mail = PasswordResetMail(Letter::new(Kind::PasswordReset, &admin_origin, to, token));
+    let mail = PasswordResetMail(Letter::new(
+        Kind::PasswordReset,
+        app_name(),
+        &admin_origin,
+        to,
+        token,
+    ));
     send(to.email, mail, token).await
 }
 
@@ -269,10 +287,10 @@ mod tests {
     }
 
     /// The subject and the text of a letter.
-    fn composed(kind: Kind, letter: &Letter) -> (&'static str, String) {
+    fn composed(kind: Kind, letter: &Letter) -> (String, String) {
         (
-            kind.subject(letter.language),
-            kind.text(letter.language, &letter.name, &letter.link),
+            kind.subject(letter.language, &letter.app),
+            kind.text(letter.language, &letter.app, &letter.name, &letter.link),
         )
     }
 
@@ -280,6 +298,7 @@ mod tests {
     fn the_reset_mail_holds_the_text_of_11_8_and_one_link_with_the_token_as_its_fragment() {
         let letter = Letter::new(
             Kind::PasswordReset,
+            "Northbound".to_owned(),
             "http://localhost:8000",
             to(AdminLanguage::En),
             TOKEN,
@@ -292,7 +311,7 @@ mod tests {
         assert_eq!(
             composed(Kind::PasswordReset, &letter),
             (
-                "Reset your Oxleaf password",
+                "Reset your Northbound password".to_owned(),
                 format!(
                     "Hi Eddie Editor, use this link within 60 minutes to choose a new password: \
                      http://localhost:8000/admin/reset-password/#{TOKEN}. If you didn't ask for \
@@ -307,6 +326,7 @@ mod tests {
         // A trailing `/` of the origin does not double the slash.
         let letter = Letter::new(
             Kind::Invitation,
+            "Northbound".to_owned(),
             "https://admin.oxleaf.test/",
             to(AdminLanguage::En),
             TOKEN,
@@ -315,9 +335,9 @@ mod tests {
         assert_eq!(
             composed(Kind::Invitation, &letter),
             (
-                "You're invited to Oxleaf",
+                "You're invited to Northbound".to_owned(),
                 format!(
-                    "Hi Eddie Editor, you've been invited to manage content in Oxleaf. Set your \
+                    "Hi Eddie Editor, you've been invited to manage content in Northbound. Set your \
                      password within 7 days: https://admin.oxleaf.test/admin/invitation/#{TOKEN}"
                 )
             )
@@ -332,12 +352,14 @@ mod tests {
     fn a_dutch_recipient_gets_the_dutch_subject_and_text_with_the_same_link() {
         let reset = Letter::new(
             Kind::PasswordReset,
+            "Northbound".to_owned(),
             "http://localhost:8000",
             to(AdminLanguage::Nl),
             TOKEN,
         );
         let invitation = Letter::new(
             Kind::Invitation,
+            "Northbound".to_owned(),
             "http://localhost:8000",
             to(AdminLanguage::Nl),
             TOKEN,
@@ -346,7 +368,7 @@ mod tests {
         assert_eq!(
             composed(Kind::PasswordReset, &reset),
             (
-                "Stel je Oxleaf-wachtwoord opnieuw in",
+                "Stel je wachtwoord voor Northbound opnieuw in".to_owned(),
                 format!(
                     "Hoi Eddie Editor, gebruik deze link binnen 60 minuten om een nieuw wachtwoord \
                      te kiezen: http://localhost:8000/admin/reset-password/#{TOKEN}. Heb je hier \
@@ -357,9 +379,9 @@ mod tests {
         assert_eq!(
             composed(Kind::Invitation, &invitation),
             (
-                "Je bent uitgenodigd voor Oxleaf",
+                "Je bent uitgenodigd voor Northbound".to_owned(),
                 format!(
-                    "Hoi Eddie Editor, je bent uitgenodigd om content te beheren in Oxleaf. Stel \
+                    "Hoi Eddie Editor, je bent uitgenodigd om content te beheren in Northbound. Stel \
                      je wachtwoord binnen 7 dagen in: \
                      http://localhost:8000/admin/invitation/#{TOKEN}"
                 )
@@ -376,12 +398,14 @@ mod tests {
     fn the_debug_forms_of_the_mails_name_no_token() {
         let invitation = InvitationMail(Letter::new(
             Kind::Invitation,
+            "Northbound".to_owned(),
             "http://localhost:8000",
             to(AdminLanguage::En),
             TOKEN,
         ));
         let reset = PasswordResetMail(Letter::new(
             Kind::PasswordReset,
+            "Northbound".to_owned(),
             "http://localhost:8000",
             to(AdminLanguage::En),
             TOKEN,
@@ -406,11 +430,15 @@ mod kit_tests {
     use super::*;
     use crate::testing::{Fixture, TestApp};
 
-    /// The invitation mail `InviteUser` sends: to the user, in the user's language, with the one
-    /// link to the invitation screen.
+    /// The invitation mail `InviteUser` sends: to the user, in the user's language, naming the app,
+    /// with the one link to the invitation screen.
     #[laravel::test]
     async fn the_invitation_mail_reaches_the_mailbox_in_the_users_language() {
-        let app = TestApp::fixture(Fixture::Ux).await;
+        let app = TestApp::builder()
+            .fixture(Fixture::Ux)
+            .env("APP_NAME", "Northbound")
+            .build()
+            .await;
         let token = "fixtureInviteTokenFixtureInviteTokenFixture";
 
         let result = app
@@ -435,7 +463,7 @@ mod kit_tests {
         let mails = app.mailbox();
         assert_eq!(mails.len(), 1, "{mails:?}");
         assert_eq!(mails[0].to, "nieuw@oxleaf.test");
-        assert_eq!(mails[0].subject, "Je bent uitgenodigd voor Oxleaf");
+        assert_eq!(mails[0].subject, "Je bent uitgenodigd voor Northbound");
         assert_eq!(
             mails[0].links,
             [format!("http://localhost:8000/admin/invitation/#{token}")]

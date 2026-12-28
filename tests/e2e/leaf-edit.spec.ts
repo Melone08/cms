@@ -215,6 +215,9 @@ test("AC-EDIT-12 publishing a changed slug creates a redirect and says so", asyn
   const response = await request.get("/services", { maxRedirects: 0 });
   expect(response.status()).toBe(301);
   expect(new URL(response.headers()["location"] ?? "", "http://x").pathname).toBe("/what-we-do");
+
+  await page.getByRole("button", { name: "View redirects" }).click();
+  await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/redirects\?origin=automatic$/);
 });
 
 test("AC-EDIT-15 an editor's More actions offer History and Copy from site only", async ({

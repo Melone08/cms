@@ -7,6 +7,7 @@ import { Lock } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { ActionBar } from "../../app/ActionBar";
 import { useAdminRouter } from "../../app/adminRouter";
+import { LoadError } from "../../app/LoadError";
 import { ScreenHeading } from "../../app/ScreenHeading";
 import { EMPTY_DESCRIPTION } from "../../data/resources";
 import { useSchema } from "../../data/schema";
@@ -53,20 +54,15 @@ function heading(): HTMLElement | null {
 function DescriptionLoadError() {
   const [busy, setBusy] = useState(false);
   return (
-    <div role="alert" className="flex max-w-xl flex-col items-start gap-3">
-      <p className="text-base text-text">{t("error.load")}</p>
-      <Button
-        busy={busy}
-        onClick={() => {
-          setBusy(true);
-          void setLanguage(currentLanguage()).finally(() => {
-            setBusy(false);
-          });
-        }}
-      >
-        {t("common.tryAgain")}
-      </Button>
-    </div>
+    <LoadError
+      busy={busy}
+      onRetry={() => {
+        setBusy(true);
+        void setLanguage(currentLanguage()).finally(() => {
+          setBusy(false);
+        });
+      }}
+    />
   );
 }
 
@@ -103,6 +99,9 @@ export function IndexView({ props }: { props: Record<string, unknown> }) {
   const router = useAdminRouter();
   const schema = useSchema();
   const { resource, scope, query } = useScreenResource(props);
+  // Where the empty state holds the button of the create control. The control itself stays in the
+  // header: its dialog may still show a result, such as a new token, once the first row is there.
+  const [emptyAction, setEmptyAction] = useState<HTMLElement | null>(null);
   if (resource === null) return <Undescribed />;
   const textScope = { ...scope, resource, schema };
   return (
@@ -110,6 +109,7 @@ export function IndexView({ props }: { props: Record<string, unknown> }) {
       <ActionBar className="justify-between">
         <ScreenHeading id={HEADING_ID} title={textOf(resource.label, textScope)} />
         <HeaderControls
+          createIn={emptyAction}
           controls={resource.index.header_controls}
           resource={resource}
           scope={scope}
@@ -123,6 +123,7 @@ export function IndexView({ props }: { props: Record<string, unknown> }) {
         query={query}
         options={memberAt(scope.data, "options")}
         heading={heading}
+        emptyAction={<div ref={setEmptyAction} className="empty:hidden" />}
         idBase={resource.handle}
         onQuery={(next) => {
           void router.navigate(indexUrl(resource, scope.site, next), { replace: true });

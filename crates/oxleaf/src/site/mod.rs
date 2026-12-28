@@ -59,6 +59,19 @@ pub(crate) use self::validate::{canonical_locale, is_type_handle};
 
 use crate::schema::{DeclaredSection, Label, Panel};
 
+/// The name of the website, for whoever signs in to manage it: the app's `APP_NAME`. An app that
+/// never set one has the framework's default, which names no website, and reads as "Oxleaf".
+///
+/// # Panics
+///
+/// Panics outside an app.
+pub(crate) fn app_name() -> String {
+    match laravel::config().app.name.trim() {
+        "" | "Laravel" => "Oxleaf".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
 /// The definition of one site group, as `configure` gives it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SiteGroupBuilder {

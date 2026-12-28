@@ -152,6 +152,44 @@ test("AC-AVIEW-04 the empty and the filtered empty table", async () => {
   expect(url.searchParams.has("active")).toBe(false);
 });
 
+test("the first row takes neither the open create dialog nor the focus of its button away", async () => {
+  const user = userEvent.setup();
+  const item = variants();
+  const router = createRouterStub({ screen: "resource.index", view: "resource.index" });
+  const data = createDataStub({});
+  const screenWith = (rows: unknown) => (
+    <ResourceProviders data={data} router={router.router} description={description([item])}>
+      <main>
+        <Index props={{ resource: item.handle, data: { rows } }} />
+      </main>
+    </ResourceProviders>
+  );
+  const view = render(screenWith(EMPTY));
+  await user.click(screen.getByRole("button", { name: "Add variant" }));
+  await user.type(await screen.findByLabelText(/^SKU/), "T-1");
+
+  view.rerender(screenWith(page([{ id: "v1", sku: "T-1" }])));
+
+  expect(screen.getByLabelText<HTMLInputElement>(/^SKU/).value).toBe("T-1");
+  await user.clear(screen.getByLabelText(/^SKU/));
+  await user.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add variant" }));
+  });
+  view.unmount();
+
+  // The row that arrives once the dialog is closed.
+  const other = render(screenWith(EMPTY));
+  screen.getByRole("button", { name: "Add variant" }).focus();
+  other.rerender(screenWith(page([{ id: "v1", sku: "T-1" }])));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add variant" }));
+  });
+});
+
 test("AC-AVIEW-05 badge, template with fallback and null text", () => {
   const item = resource({
     index: table("kit_item_list", {
@@ -1927,7 +1965,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
   await waitFor(() => {
     expect(bodyRows().map((row) => row.dataset["key"])).toEqual(["t1", "t2"]);
   });
-  expect(screen.queryByText("The trash is empty.", { selector: "p" })).toBeNull();
+  expect(screen.queryByText("The trash is empty.", { selector: "h2" })).toBeNull();
   expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
   expect(requests.at(-1)?.query).toEqual({ kind: "leaf", page: "1" });
   expect(new URLSearchParams(app.router.history.location.search).get("kind")).toBe("leaf");
@@ -1953,7 +1991,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
     expect(requests.at(-1)?.query).toEqual({});
   });
   await user.click(restoreButton("T2"));
-  expect(await screen.findByText("The trash is empty.", { selector: "p" })).toBeTruthy();
+  expect(await screen.findByText("The trash is empty.", { selector: "h2" })).toBeTruthy();
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });

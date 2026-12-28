@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { PENDING_SKELETON_MS } from "../lib/timing";
 
-/** True once `active` has been true for `ms` milliseconds; false as soon as it is false. */
-export function useDelayedFlag(active: boolean, ms: number = PENDING_SKELETON_MS): boolean {
+/** `value` once it has not been `null` for `ms` milliseconds; `null` as soon as it is. */
+export function useDelayed<T>(value: T | null, ms: number = PENDING_SKELETON_MS): T | null {
+  const active = value !== null;
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!active) return undefined;
@@ -14,5 +15,5 @@ export function useDelayedFlag(active: boolean, ms: number = PENDING_SKELETON_MS
       setShown(false);
     };
   }, [active, ms]);
-  return active && shown;
+  return shown ? value : null;
 }

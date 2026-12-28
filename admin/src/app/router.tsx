@@ -27,7 +27,7 @@ import type { ScreenFetcher, ScreenResult } from "../data/screens";
 import type { VersionWatcher } from "../data/version";
 import type { AdminRouter, ScreenState } from "./adminRouter";
 import { createNavigator, viewStateOnly, type LocationLike } from "./navigate";
-import { useDelayedFlag } from "./pending";
+import { useDelayed } from "./pending";
 import { mergeReloads, reloadAfter, type Reload } from "./reloads";
 
 export { createBrowserHistory };
@@ -383,15 +383,15 @@ export function createAppRouter(options: AppRouterOptions) {
     }
     return snapshot;
   };
-  let navigating = false;
+  let navigating: string | null = null;
   router.subscribe("onBeforeLoad", (event) => {
     // A change of the query alone keeps the screen, its focus and its scroll position: only a
     // navigation to another path shows the next screen's skeleton.
-    navigating = event.pathChanged;
+    navigating = event.pathChanged ? event.toLocation.pathname : null;
     notify();
   });
   router.subscribe("onResolved", () => {
-    navigating = false;
+    navigating = null;
     notify();
   });
 
@@ -444,7 +444,7 @@ export function createAppRouter(options: AppRouterOptions) {
     reload,
     screenProps,
     useScreen: () => useSyncExternalStore(subscribe, getState),
-    usePending: () => useDelayedFlag(useSyncExternalStore(subscribe, () => navigating)),
+    usePending: () => useDelayed(useSyncExternalStore(subscribe, () => navigating)),
     setGuard: (guard) => {
       navigator.setGuard(guard);
       unblock?.();

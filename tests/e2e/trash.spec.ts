@@ -481,10 +481,7 @@ test("AC-TRASH-13 Empty trash removes every item after a confirmation", async ({
 
   await expect(toast(page, "Trash emptied")).toBeVisible();
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("paragraph")
-      .filter({ hasText: /^The trash is empty\.$/ }),
+    page.getByRole("main").getByRole("heading", { name: "The trash is empty." }),
   ).toBeVisible();
   await expect(table(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Empty trash" })).toBeDisabled();
@@ -647,10 +644,7 @@ test("AC-TRASH-19 Empty trash counts the whole trash, whatever the filters show"
   await expect(toast(page, "Old promo restored")).toBeVisible();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("paragraph")
-      .filter({ hasText: /^The trash is empty\.$/ }),
+    page.getByRole("main").getByRole("heading", { name: "The trash is empty." }),
   ).toBeVisible();
   await expect(empty).toBeDisabled();
   await expect(empty).toHaveAccessibleDescription("The trash is empty.");
@@ -659,7 +653,7 @@ test("AC-TRASH-19 Empty trash counts the whole trash, whatever the filters show"
 /**
  * Opens the command palette with Mod+K, types a query and waits until the search has answered
  * successfully: the listbox is no longer busy and the palette shows no alert. A failed search ends
- * the busy state too, with the alert "Search is unavailable. Try again.", and lists no content.
+ * the busy state too, with the alert "Search is unavailable.", and lists no content.
  */
 async function paletteSearch(page: Page, query: string): Promise<Locator> {
   await page.keyboard.press("ControlOrMeta+K");
