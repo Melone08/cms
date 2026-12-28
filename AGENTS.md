@@ -20,8 +20,10 @@ and a built-in MCP server. [VISION.md](VISION.md) says what Oxleaf is and will n
   the React admin, built into the crate. `packages/` holds `@oxleaf/core`, `@oxleaf/vue` and
   `@oxleaf/react`. `fixtures/` holds the starter kit and the apps the tests run against, and
   `tests/e2e/` the end-to-end tests.
-- **Checks:** run the commands under "Checks" in CONTRIBUTING.md before you push. Keep tests few
-  and short: "Tests" in CONTRIBUTING.md says when a fix needs one.
+- **Checks:** run the checks under "Checks" in CONTRIBUTING.md that fit your change, starting with the
+  tests of the code you touched. CI runs the full set, on SQLite and PostgreSQL, so do not run the
+  whole suite locally unless the task asks for it. Say in the pull request what you ran. Keep tests
+  few and short: "Tests" in CONTRIBUTING.md says when a fix needs one.
 - **Skills:** `.agents/skills/` holds the Laravel Rust skills, `rust-best-practices` and the shared
   skills of [oxleaf/skills](https://github.com/oxleaf/skills), pinned in `skills-lock.json`;
   `.claude/skills/` links each one for Claude Code. Follow `git-conventions` for branches, commits
