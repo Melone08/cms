@@ -13,6 +13,7 @@ export const DIALOG_SHEET =
 const SIZES = {
   md: "max-w-120",
   wide: "max-w-[522px]",
+  matrix: "max-w-150",
   picker: "max-w-[564px]",
   lg: "max-w-2xl",
   library: "max-w-[742px]",

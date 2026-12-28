@@ -592,12 +592,12 @@ test("AC-AEXT-11 a capability list names core, extension and unknown keys", () =
       </main>
     </ResourceProviders>,
   );
-  const list = screen.getByRole("list", { name: "Capabilities" });
+  const list = screen.getByRole("list", { name: "Capabilities: Allowed" });
   expect(
     within(list)
       .getAllByRole("listitem")
       .map((entry) => entry.textContent),
-  ).toEqual(["Manage users", "Manage variants", "gone.thing"]);
+  ).toEqual(["Manage users: Allowed", "Manage variants: Allowed", "gone.thing: Allowed"]);
 });
 
 test("AC-AEXT-12 the audit log's Action filter lists the core codes, then the extension's", async () => {

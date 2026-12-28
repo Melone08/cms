@@ -20,7 +20,7 @@ import { ResourceForm } from "./nodes/ResourceForm";
 import type { FormFieldJson } from "./types";
 import { widgets } from "./widgets";
 import { emptyRow, rolesOf } from "./widgets/RoleAssignments";
-import { scopeSummary } from "./widgets/ScopeMatrix";
+import { scopeGroups } from "./widgets/ScopeMatrix";
 
 beforeAll(() => {
   setMessages("en", english);
@@ -144,9 +144,11 @@ test("AC-AWID-02 Edit checks View, and a form needs one scope", async () => {
 });
 
 test("AC-AWID-03 the scope summary", () => {
-  expect(scopeSummary({ "demo-nl": ["view", "edit"], "demo-en": ["edit", "view"] }, uxSchema)).toBe(
-    "English: View, Edit · Nederlands: View, Edit",
-  );
+  // Sites with the same actions stand together; others have a line of their own.
+  expect(scopeGroups({ "demo-nl": ["view", "edit"], "demo-en": ["view"] }, uxSchema)).toEqual([
+    { sites: "English", actions: "View" },
+    { sites: "Nederlands", actions: "View, Edit" },
+  ]);
   render(
     <ResourceProviders>
       <widgets.scope_matrix.Summary
@@ -154,7 +156,8 @@ test("AC-AWID-03 the scope summary", () => {
       />
     </ResourceProviders>,
   );
-  expect(screen.getByText("English: View, Edit · Nederlands: View, Edit")).toBeTruthy();
+  expect(screen.getByText("English, Nederlands")).toBeTruthy();
+  expect(screen.getByText("View, Edit")).toBeTruthy();
 });
 
 test("AC-AWID-04 the role assignments offer only nora's role, scopes and panels", () => {

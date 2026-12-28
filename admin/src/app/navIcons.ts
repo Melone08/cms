@@ -6,6 +6,7 @@ import {
   History,
   Images,
   List,
+  Package,
   Settings,
   Trash2,
   Users,
@@ -30,6 +31,8 @@ export const SCREEN_ICONS = {
   tokens: Bot,
   redirects: ArrowRightLeft,
   audit: History,
+  /** The resources of an extension. */
+  extension: Package,
 } as const satisfies Readonly<Record<string, LucideIcon>>;
 
 const BY_SCREEN: Readonly<Record<string, LucideIcon>> = {
@@ -45,6 +48,9 @@ const BY_SCREEN: Readonly<Record<string, LucideIcon>> = {
   redirects: SCREEN_ICONS.redirects,
   audit: SCREEN_ICONS.audit,
   account: Settings,
+  "resource.index": SCREEN_ICONS.extension,
+  "resource.create": SCREEN_ICONS.extension,
+  "resource.detail": SCREEN_ICONS.extension,
 };
 
 /** The icon before the breadcrumbs: that of the panel or the screen they start at. */

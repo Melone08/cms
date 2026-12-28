@@ -2,7 +2,6 @@ import { clsx } from "clsx";
 import {
   ChevronDown,
   ChevronsUpDown,
-  List,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -10,7 +9,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataContext } from "../data/context";
-import { DescriptionContext } from "../data/resources";
+import { DescriptionContext, plain } from "../data/resources";
 import { panelSections, useSchema, type SitePlace } from "../data/schema";
 import { useSession, useSessionStore } from "../data/session";
 import { pickLabel, t, useLanguage } from "../i18n";
@@ -22,7 +21,6 @@ import { Icon } from "../ui/Icon";
 import { RadioMenu } from "../ui/Menu";
 import { initials } from "../ui/Avatar";
 import { hasCapability, hasSiteCapability, mayOpenTrash, viewablePanels } from "./access";
-import type { TextJson } from "../resource/types";
 import { useAdminRouter, type ScreenState } from "./adminRouter";
 import { leafPanel } from "./crumbs";
 import { useCurrentSite } from "./currentSite";
@@ -189,11 +187,6 @@ export function SiteSwitcher({
       }
     />
   );
-}
-
-/** An extension's text, which the server resolved to the admin language. */
-function plain(text: TextJson): string {
-  return "text" in text ? text.text : "";
 }
 
 /** `aria-current="page"` for the link of the current screen. */
@@ -442,7 +435,7 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
                 <NavLink
                   key={item.resource}
                   to={`/admin${item.path}`}
-                  icon={List}
+                  icon={SCREEN_ICONS.extension}
                   collapsed={collapsed}
                   current={
                     shown !== item.resource

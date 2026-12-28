@@ -38,7 +38,7 @@ test("AC-ROLE-01 the roles list says roles live in code and counts their users",
   for (const row of await rows.all()) {
     counts.push(((await row.getByRole("cell").nth(users).textContent()) ?? "").trim());
   }
-  expect(counts).toEqual(["1", "2", "4", "1", "1"]);
+  expect(counts).toEqual(["1 user", "2 users", "4 users", "1 user", "1 user"]);
 });
 
 test("AC-ROLE-02 a role's detail lists its leaf actions and has no controls", async ({ page }) => {
@@ -49,19 +49,17 @@ test("AC-ROLE-02 a role's detail lists its leaf actions and has no controls", as
   await expect(crumbs.getByRole("listitem")).toHaveText(["Users", "Roles", "Editor"]);
   await expect(crumbs.getByRole("link")).toHaveText(["Users", "Roles"]);
 
-  const actions = page.getByRole("table", { name: "Leaf actions" });
-  for (const [action, cell] of [
-    ["View", "Allowed"],
-    ["Edit", "Allowed"],
-    ["Publish", "Not allowed"],
-    ["Delete", "Not allowed"],
-    ["Move", "Not allowed"],
-  ] as const) {
-    const row = actions
-      .getByRole("row")
-      .filter({ has: page.getByRole("rowheader", { name: action, exact: true }) });
-    await expect(row.getByRole("cell")).toHaveText(cell);
-  }
+  const items = (name: string) => page.getByRole("list", { name }).getByRole("listitem");
+  await expect(items("Leaf actions")).toHaveText([
+    "View: Allowed",
+    "Edit: Allowed",
+    "Publish: Not allowed",
+    "Delete: Not allowed",
+    "Move: Not allowed",
+  ]);
+  await expect(items("Assigned to").filter({ hasText: "Nora News" })).toContainText(
+    "Oxleaf Demo · Panels: News",
+  );
   const main = page.getByRole("main");
   await expect(main.locator("input, select, textarea, button")).toHaveCount(0);
   await expect(main.locator('[role="switch"], [role="checkbox"], [role="combobox"]')).toHaveCount(

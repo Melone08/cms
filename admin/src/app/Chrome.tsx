@@ -5,7 +5,8 @@
 // `overlayBridge`.
 
 import { ArrowLeft, Menu as MenuIcon, Search } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import { DescriptionContext } from "../data/resources";
 import { useSchema } from "../data/schema";
 import { t, useLanguage } from "../i18n";
 import { RAIL, useMediaQuery } from "../lib/media";
@@ -180,7 +181,7 @@ export function Header({ onMenu, menuButton }: HeaderProps) {
   const language = useLanguage();
   const overlays = useOverlays();
   const phone = !useMediaQuery(RAIL);
-  const crumbs = crumbsFor(screen, schema, place, language);
+  const crumbs = crumbsFor(screen, schema, place, language, useContext(DescriptionContext));
   const back = phone
     ? crumbs
         .slice(0, -1)

@@ -7,6 +7,17 @@ import type { Toasts } from "../ui/Toast";
 import { textOf, type TextScope } from "./texts";
 import type { TextJson } from "./types";
 
+/** The text a control or a form has of its own for an error, `null` when it has none. */
+export function conflictText(
+  error: AdminError,
+  errors: Readonly<Record<string, TextJson>>,
+): TextJson | null {
+  const reason = conflictReason(error);
+  return (
+    (reason === null ? undefined : errors[`${error.kind}:${reason}`]) ?? errors[error.kind] ?? null
+  );
+}
+
 /** Shows the toast of a rejected action. */
 export function showActionError(
   error: AdminError,
@@ -14,10 +25,8 @@ export function showActionError(
   toasts: Toasts,
   scope: TextScope,
 ): void {
-  const reason = conflictReason(error);
-  const own =
-    (reason === null ? undefined : errors[`${error.kind}:${reason}`]) ?? errors[error.kind];
-  if (own !== undefined) {
+  const own = conflictText(error, errors);
+  if (own !== null) {
     toasts.error(
       textOf(own, { ...scope, data: { ...asRecord(scope.data), error: error.payload } }),
     );

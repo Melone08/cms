@@ -8,7 +8,7 @@ import { useSession, type SessionData } from "../../data/session";
 import { t, tEnum } from "../../i18n";
 import { Checkbox } from "../../ui/Checkbox";
 import { InlineError } from "../../ui/InlineError";
-import { Table, Td, Th } from "../../ui/Table";
+import { Td, Th } from "../../ui/Table";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { groupName, siteName } from "../texts";
 
@@ -35,8 +35,11 @@ export function hasScope(value: unknown): boolean {
   return Object.values(scopesOf(value)).some((actions) => actions.length > 0);
 }
 
-/** "English: View, Edit · Nederlands: View, Edit": sites in group then site order. */
-export function scopeSummary(value: unknown, schema: SchemaDescription | null): string {
+/** Sites that carry the same actions, in group then site order: "English, Nederlands", "View, Edit". */
+export function scopeGroups(
+  value: unknown,
+  schema: SchemaDescription | null,
+): { sites: string; actions: string }[] {
   const scopes = scopesOf(value);
   const order: string[] = [];
   for (const group of schema?.site_groups ?? []) {
@@ -47,22 +50,47 @@ export function scopeSummary(value: unknown, schema: SchemaDescription | null): 
     const ib = order.indexOf(b);
     return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib) || a.localeCompare(b);
   });
-  return sites
-    .filter((site) => (scopes[site] ?? []).length > 0)
-    .map((site) => {
-      const held = scopes[site] ?? [];
-      const actions = SCOPE_ACTIONS.filter((action) => held.includes(action)).map((action) =>
-        tEnum("leafAction", action),
-      );
-      return `${siteName(schema, site)}: ${actions.join(", ")}`;
-    })
-    .join(" · ");
+  const groups = new Map<string, string[]>();
+  for (const site of sites) {
+    const held = scopes[site] ?? [];
+    const actions = SCOPE_ACTIONS.filter((action) => held.includes(action))
+      .map((action) => tEnum("leafAction", action))
+      .join(", ");
+    if (actions === "") continue;
+    groups.set(actions, [...(groups.get(actions) ?? []), siteName(schema, site)]);
+  }
+  return [...groups].map(([actions, names]) => ({ sites: names.join(", "), actions }));
 }
 
-/** The read-only summary of scopes. */
-export function ScopeMatrixSummary({ value }: { value: unknown }) {
-  const schema = useSchema();
-  return <span>{scopeSummary(value, schema)}</span>;
+/** The read-only summary of scopes: the sites above what the token may do there. */
+export function ScopeMatrixSummary({
+  value,
+  inline = false,
+}: {
+  value: unknown;
+  /** On one line, in a row on a phone. */
+  inline?: boolean;
+}) {
+  const groups = scopeGroups(value, useSchema());
+  if (inline) {
+    return (
+      <span className="flex flex-col">
+        {groups.map((group) => (
+          <span key={group.actions}>{`${group.sites} · ${group.actions}`}</span>
+        ))}
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col gap-1.5">
+      {groups.map((group) => (
+        <span key={group.actions} className="flex flex-col gap-0.5">
+          <span className="font-medium text-text">{group.sites}</span>
+          <span className="text-muted">{group.actions}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function sitesOf(session: SessionData | null) {
@@ -104,22 +132,38 @@ export function ScopeMatrixEditor({
     onChange(next);
   };
   return (
-    <div className="flex flex-col gap-2">
-      <Table caption={label}>
-        <thead>
+    <div className="flex flex-col gap-2.5">
+      <p aria-hidden="true" className="text-base font-medium text-text">
+        {label}
+      </p>
+      <table
+        role="table"
+        aria-label={label}
+        className="w-full border-collapse text-base max-md:block"
+      >
+        <thead className="max-md:sr-only">
           <tr>
-            <Th>{t("audit.col.site")}</Th>
+            <Th className="border-t bg-surface-subtle">{t("audit.col.site")}</Th>
             {SCOPE_ACTIONS.map((action) => (
-              <Th key={action}>{tEnum("leafAction", action)}</Th>
+              <Th key={action} className="border-t bg-surface-subtle">
+                {tEnum("leafAction", action)}
+              </Th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup" className="max-md:block">
           {sitesOf(session).map((access) => {
             const site = siteName(schema, access.site);
             return (
-              <tr key={access.site}>
-                <Td>
+              <tr
+                key={access.site}
+                role="row"
+                className="max-md:flex max-md:flex-wrap max-md:gap-x-4 max-md:border-t max-md:border-border-default max-md:py-3.5"
+              >
+                <Td
+                  role="cell"
+                  className="font-medium text-text max-md:h-auto max-md:w-full max-md:border-0 max-md:p-0 max-md:pb-2.5"
+                >
                   {t("widget.scopes.site", { group: groupName(schema, access.site_group), site })}
                 </Td>
                 {SCOPE_ACTIONS.map((action) => {
@@ -127,16 +171,28 @@ export function ScopeMatrixEditor({
                   const allowed = (access.leaf_actions as readonly string[]).includes(action);
                   const reasonId = `${base}-${access.site}-${action}`;
                   return (
-                    <Td key={action}>
-                      <Checkbox
-                        label={t("widget.scopes.cell", { action: actionLabel, site })}
-                        checked={(scopes[access.site] ?? []).includes(action)}
-                        disabled={!allowed}
-                        {...(allowed ? {} : { describedBy: reasonId })}
-                        onCheckedChange={(checked) => {
-                          toggle(access.site, action, checked);
-                        }}
-                      />
+                    <Td
+                      key={action}
+                      role="cell"
+                      className="max-md:h-auto max-md:border-0 max-md:p-0"
+                    >
+                      <label className="inline-flex min-h-8 items-center gap-2">
+                        <Checkbox
+                          label={t("widget.scopes.cell", { action: actionLabel, site })}
+                          checked={(scopes[access.site] ?? []).includes(action)}
+                          disabled={!allowed}
+                          {...(allowed ? {} : { describedBy: reasonId })}
+                          onCheckedChange={(checked) => {
+                            toggle(access.site, action, checked);
+                          }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={allowed ? "md:hidden" : "text-muted md:hidden"}
+                        >
+                          {actionLabel}
+                        </span>
+                      </label>
                       {allowed ? null : (
                         <VisuallyHidden id={reasonId}>
                           {t("widget.scopes.denied", { action: actionLabel, site })}
@@ -149,7 +205,8 @@ export function ScopeMatrixEditor({
             );
           })}
         </tbody>
-      </Table>
+      </table>
+      <p className="text-sm text-muted">{t("tokens.scopes.hint")}</p>
       {error === null ? null : <InlineError>{error}</InlineError>}
     </div>
   );

@@ -108,6 +108,7 @@ const INLINE_ARGS: Readonly<Partial<Record<string, readonly string[]>>> = {
   "blocks.min": ["plural"],
   "resource.conflict.title": ["type"],
   "resource.slot.count": ["singular", "plural"],
+  "resource.slot.separate": ["plural"],
 };
 
 /**

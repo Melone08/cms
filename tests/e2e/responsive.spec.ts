@@ -237,7 +237,8 @@ test.describe("the navigation on a phone", () => {
     const header = page.getByRole("banner");
 
     await header.getByRole("button", { name: "User menu, Ada Admin" }).click();
-    await expect(page.getByRole("menuitem")).toHaveCount(3);
+    // The three items and "Close".
+    await expect(page.getByRole("menuitem")).toHaveCount(4);
     await expectNoSeriousA11yViolations(page);
     await page.keyboard.press("Escape");
     await header.getByRole("button", { name: /^Search/ }).click();
@@ -558,4 +559,53 @@ test("AC-RESP-17 the library and an asset fit a phone, and an edit survives its 
   await page.reload();
   await page.getByRole("tab", { name: "Details" }).click();
   await expect(dutch).toHaveValue("Portret van Ada");
+});
+
+test("AC-RESP-18 the administration screens fit a phone, with their filters in a sheet", async ({
+  page,
+}) => {
+  await loginAs(page, "ada");
+  const paula = `/admin/users/${ids["user.paula"] ?? ""}`;
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const url of [
+      "/admin/users",
+      paula,
+      `${paula}?tab=tokens`,
+      "/admin/roles/editor",
+      "/admin/audit",
+      "/admin/sites/demo-en/redirects",
+      "/admin/trash",
+    ]) {
+      await page.goto(url);
+      await expect(heading(page)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
+      if (width === 390) await expectNoSeriousA11yViolations(page);
+    }
+  }
+
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await sheet.getByRole("combobox", { name: "Show" }).click();
+  await page.getByRole("option", { name: "Assets" }).click();
+  await sheet.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/[?&]kind=asset(&|$)/);
+  await expect(page.getByRole("row")).toHaveCount(1);
+
+  // The whole row opens an entry of the audit log.
+  await page.goto("/admin/audit");
+  await page.getByRole("row").filter({ hasText: "Ivy Invited" }).click();
+  await expect(page.getByRole("dialog", { name: "Audit entry" })).toBeVisible();
+
+  // Unsaved changes on a user survive a wider screen, and "Save" stays in view.
+  await page.goto(paula);
+  const name = page.getByRole("textbox", { name: "Name" });
+  await name.fill("Paula P.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(name).toHaveValue("Paula P.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeInViewport();
+  await save.click();
+  await expect(heading(page)).toHaveText("Paula P.");
 });

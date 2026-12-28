@@ -28,17 +28,20 @@ export function Banner({
   tone = "info",
   title,
   actions,
+  alert = tone === "danger",
   children,
 }: {
   tone?: keyof typeof TONES;
   title: string;
   actions?: ReactNode;
+  /** Announced at once, as an error is: a message that answers what the user just did. */
+  alert?: boolean;
   children?: ReactNode;
 }) {
   const look = TONES[tone];
   return (
     <div
-      role={tone === "danger" ? "alert" : "status"}
+      role={alert ? "alert" : "status"}
       className={clsx(
         "flex items-start gap-2.5 rounded-md px-[15px] py-[13px] text-base",
         look.box,

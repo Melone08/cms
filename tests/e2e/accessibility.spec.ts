@@ -435,7 +435,7 @@ test(
     await scan(page, "the roles");
 
     await open(page, "/admin/roles/editor", "Editor");
-    await expect(page.getByRole("table", { name: "Leaf actions" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Leaf actions" })).toBeVisible();
     await scan(page, "the detail of the role Editor");
   },
 );
@@ -454,7 +454,8 @@ test(
     await dialog.getByRole("textbox", { name: "Name" }).fill("Translator bot");
     await dialog.getByRole("checkbox", { name: "Edit on Nederlands" }).check();
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
+    const copy = page.getByRole("dialog", { name: "Copy your token" });
+    await expect(copy.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
     await scan(page, "the show-once view");
 
     const now = "2026-12-20T12:00:00Z";

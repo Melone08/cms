@@ -28,6 +28,8 @@ function userRow(page: Page, name: string): Locator {
 
 /** The cell of a row under the column header `header`. */
 async function cellOf(page: Page, row: Locator, header: string): Promise<Locator> {
+  // The headers are read at once: only a row that shows says the table is there.
+  await expect(row).toBeVisible();
   const headers = await page.getByRole("table").first().getByRole("columnheader").allTextContents();
   const index = headers.findIndex((text) => text.trim() === header);
   expect(index, `column ${header}`).toBeGreaterThanOrEqual(0);

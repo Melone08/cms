@@ -227,7 +227,7 @@ fn variants(label: Text) -> Resource {
                     delete(Ref::Record("id")).success(Success::new().then(Then::ToIndex)),
                 )
                 .section(Section::Fields {
-                    heading: None,
+                    heading: Some(("Variant details", "Variantgegevens").into()),
                     columns: vec![
                         Column::text("label", ("Label", "Label")),
                         Column::number("price", ("Price", "Prijs")),

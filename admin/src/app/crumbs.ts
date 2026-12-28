@@ -3,6 +3,8 @@
 import type { ScreenState } from "./adminRouter";
 import { pickLabel, t, type Language } from "../i18n";
 import { contentTypeOf, panelOf, type SchemaDescription, type SitePlace } from "../data/schema";
+import { plain } from "../data/resources";
+import type { ResourceDescription } from "../resource/types";
 import type { Crumb } from "../ui/Breadcrumbs";
 import { panelUrl } from "./panelQuery";
 
@@ -49,7 +51,6 @@ function leafTrail(
 const FIXED: Readonly<Record<string, Parameters<typeof t>[0]>> = {
   assets: "nav.assets",
   users: "nav.users",
-  "user.invite": "nav.users",
   audit: "nav.audit",
   account: "nav.account",
   "account.tokens": "nav.tokens",
@@ -67,12 +68,42 @@ function folderTrail(folder: string): (Crumb & { path: string })[] {
   });
 }
 
+/** The crumbs of an extension's screen: its resource, then the record or the form below it. */
+function extensionTrail(screen: ScreenState, description: ResourceDescription): Crumb[] {
+  const handle = `${screen.params["namespace"] ?? ""}.${screen.params["resource"] ?? ""}`;
+  const resource = description.resources.find((entry) => entry.handle === handle);
+  if (resource === undefined) return [];
+  const label = plain(resource.label);
+  if (screen.screen === "resource.index") return [{ label }];
+  const index: Crumb = { label, to: `/admin${resource.paths.index}` };
+  if (screen.screen === "resource.detail") {
+    // The title may be a number, or a member of a member.
+    const title = ["data", "record", ...(resource.title ?? "").split(".")].reduce<unknown>(
+      (value, key) =>
+        typeof value === "object" && value !== null
+          ? (value as Record<string, unknown>)[key]
+          : undefined,
+      screen.props,
+    );
+    return [
+      index,
+      { label: typeof title === "string" || typeof title === "number" ? String(title) : "" },
+    ];
+  }
+  const title = resource.create?.title ?? null;
+  return [
+    index,
+    { label: title === null ? t("list.add", { type: plain(resource.singular) }) : plain(title) },
+  ];
+}
+
 /** The breadcrumbs of the current screen; none on an error screen. */
 export function crumbsFor(
   screen: ScreenState,
   schema: SchemaDescription | null,
   place: SitePlace | null,
   language: Language,
+  description: ResourceDescription,
 ): Crumb[] {
   if (screen.error !== null || screen.screen === null) return [];
   const props = screen.props;
@@ -149,6 +180,8 @@ export function crumbsFor(
         : undefined;
     return typeof text === "string" ? text : "";
   };
+  if (screen.screen === "user.invite") return [users, { label: t("users.invite") }];
+  if (screen.screen.startsWith("resource.")) return extensionTrail(screen, description);
   if (screen.screen === "roles") return [users, { label: t("nav.roles") }];
   if (screen.screen === "role.detail") {
     return [

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, ids, loginAs, test } from "./fixture.ts";
+import { expect, FIXTURE_NOW, ids, loginAs, test } from "./fixture.ts";
 
 const AUDIT = "/admin/audit";
 const leafUrl = (name: string, site = "demo-en") =>
@@ -62,16 +62,17 @@ function entry8(page: Page): Locator {
 
 /** The row of the fixture's entry 7: the content agent updated Hello Oxleaf. */
 function entry7(page: Page): Locator {
-  return bodyRows(page).filter({ hasText: "Content agent (Paula Publisher)" });
+  return bodyRows(page).filter({ hasText: "MCP" });
 }
 
 test("AC-AUDIT-01 the audit log lists the ten entries newest first", async ({ page }) => {
+  await page.clock.setFixedTime(FIXTURE_NOW);
   await loginAs(page, "ada");
   await openAudit(page);
 
   await expect(bodyRows(page)).toHaveCount(10);
   const first = await newest(page);
-  expect(first["Time"]).toBe("30 Nov 2026, 17:00");
+  expect(first["Time"]).toBe("Yesterday, 17:00");
   expect(first["Actor"]).toBe("Ada Admin");
   expect(first["Source"]).toBe("CLI");
   expect(first["Action"]).toBe("Invited user");
@@ -90,7 +91,7 @@ test("AC-AUDIT-02 Agents shows only the token's entries", async ({ page }) => {
   await expect(page).toHaveURL(/[?&]actor_type=agent(&|$)/);
   await expect(bodyRows(page)).toHaveCount(1);
   const row = await rowTexts(page, bodyRows(page).first());
-  expect(row["Actor"]).toContain("Content agent (Paula Publisher)");
+  expect(row["Actor"]).toBe("Content agentAgentPaula Publisher");
   expect(row["Source"]).toBe("MCP");
   expect(row["Action"]).toBe("Updated");
   expect(row["Item"]).toBe("Hello Oxleaf");
@@ -151,9 +152,12 @@ test("AC-AUDIT-06 From and To keep the entries of those days", async ({ page }) 
   await loginAs(page, "ada");
   await openAudit(page);
 
-  await page.getByRole("textbox", { name: "From" }).fill("2026-11-27");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter activity" });
+  await sheet.getByRole("textbox", { name: "From" }).fill("2026-11-27");
+  await sheet.getByRole("textbox", { name: "To" }).fill("2026-11-28");
+  await sheet.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/[?&]from=/);
-  await page.getByRole("textbox", { name: "To" }).fill("2026-11-28");
   await expect(page).toHaveURL(/[?&]to=/);
 
   await expect(bodyRows(page)).toHaveCount(2);

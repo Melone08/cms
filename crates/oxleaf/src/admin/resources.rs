@@ -84,10 +84,10 @@ fn token_table(read_input: Option<Ref>, revoke_needs: Option<Permission>) -> Tab
             "scopes",
             key("tokens.col.scopes"),
         ))
-        .column(Column::datetime("created_at", key("tokens.col.created")))
+        .column(Column::date("created_at", key("tokens.col.created")))
         .column(Column::datetime("last_used_at", key("tokens.col.lastUsed")).null_text(never()))
         .column(
-            Column::datetime("expires_at", key("tokens.expires"))
+            Column::date("expires_at", key("tokens.expires"))
                 .with_badge(
                     Cond::Eq(Ref::Row("expiry.state"), json!("soon")),
                     Tone::Warning,
@@ -95,7 +95,7 @@ fn token_table(read_input: Option<Ref>, revoke_needs: Option<Permission>) -> Tab
                 )
                 .with_badge(
                     Cond::Eq(Ref::Row("expiry.state"), json!("expired")),
-                    Tone::Danger,
+                    Tone::Neutral,
                     key("tokens.expired"),
                 ),
         )
@@ -169,11 +169,11 @@ fn users(mail: &Mail) -> Resource {
                     Column::datetime("last_sign_in_at", key("users.col.lastSignIn"))
                         .null_text(never()),
                 )
-                .header_control(Control::create().label(key("users.invite")))
                 .header_control(Control::link(
                     key("nav.roles"),
                     LinkTarget::Resource("roles"),
                 ))
+                .header_control(Control::create().label(key("users.invite")))
                 .filtered_empty(key("users.filteredEmpty")),
         )
         .create(invite)
@@ -199,7 +199,9 @@ fn users(mail: &Mail) -> Resource {
                             Confirm::new(
                                 key("users.deactivate.title").arg("name", Ref::Record("name")),
                             )
-                            .confirm_label(key("users.deactivate.confirm")),
+                            .text(key("users.deactivate.text"))
+                            .confirm_label(key("users.deactivate.confirm"))
+                            .danger(),
                         ),
                 )
                 .header_control(
@@ -210,8 +212,16 @@ fn users(mail: &Mail) -> Resource {
                             Confirm::new(
                                 key("users.reactivate.title").arg("name", Ref::Record("name")),
                             )
+                            .text(key("users.reactivate.text"))
                             .confirm_label(key("users.reactivate.confirm")),
                         ),
+                )
+                .header_control(
+                    Control::link(
+                        key("users.activity"),
+                        LinkTarget::ResourceFiltered("audit", vec![("actor", Ref::Record("id"))]),
+                    )
+                    .needs([Permission::Capability(Capability::AuditView)]),
                 )
                 .tab("roles", key("nav.roles"), vec![Section::Form(update)])
                 .tab(
@@ -223,7 +233,8 @@ fn users(mail: &Mail) -> Resource {
                         table: token_table(
                             Some(Ref::Param("id")),
                             Some(Permission::Capability(Capability::TokensManageAll)),
-                        ),
+                        )
+                        .empty(key("users.noTokens")),
                     }],
                 ),
         )
@@ -273,9 +284,8 @@ fn roles() -> Resource {
                     heading: key("roles.assignedTo"),
                     member: "assigned_to",
                     columns: vec![
-                        Column::text("name", key("account.name")),
-                        Column::template("{scope.site}", key("roles.col.scope"))
-                            .fallback("{scope.site_group}"),
+                        Column::text("name", key("account.name")).avatar(),
+                        Column::widget(Widget::RoleAssignments, "scope", key("roles.col.scope")),
                     ],
                 }),
         )
@@ -459,8 +469,14 @@ fn redirects() -> Resource {
                 ))
                 .column(Column::text("from", key("redirects.col.from")))
                 .column(
-                    Column::template("{leaf.title} ({leaf.path})", key("redirects.col.to"))
-                        .fallback("{to.url}"),
+                    Column::template("{leaf.title}", key("redirects.col.to"))
+                        .fallback("{to.url}")
+                        .secondary("{leaf.path}", Cond::NotNull(Ref::Row("leaf.path")))
+                        .with_badge(
+                            Cond::Eq(Ref::Row("leaf.in_trash"), json!(true)),
+                            Tone::Warning,
+                            key("redirects.inTrash"),
+                        ),
                 )
                 .column(Column::label(
                     "type",
@@ -472,7 +488,7 @@ fn redirects() -> Resource {
                     LabelSource::Enum("redirect.origin"),
                     key("redirects.origin"),
                 ))
-                .column(Column::datetime("created_at", key("redirects.col.created")))
+                .column(Column::date("created_at", key("redirects.col.created")))
                 .header_control(
                     Control::create()
                         .label(key("redirects.new"))
@@ -493,6 +509,12 @@ fn redirects() -> Resource {
                         .confirm(
                             Confirm::new(
                                 key("redirects.delete.title").arg("path", Ref::Row("from")),
+                            )
+                            .text(
+                                // A redirect has one of the two; the other is empty.
+                                key("redirects.delete.text")
+                                    .arg("page", Ref::Row("leaf.title"))
+                                    .arg("url", Ref::Row("to.url")),
                             )
                             .danger(),
                         ),

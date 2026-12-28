@@ -34,7 +34,7 @@ test(
     await dialog.getByRole("button", { name: "Create" }).click();
 
     await expect(toast(page, "Variant created")).toBeVisible();
-    const rows = panel.getByRole("table").getByRole("rowgroup").nth(1).getByRole("row");
+    const rows = panel.getByRole("table").getByRole("row");
     await expect(rows).toHaveCount(1);
     for (const text of ["HO-RED", "Red", "1,999"]) await expect(rows.first()).toContainText(text);
     await expect(saveStates(page)).toHaveCount(0);
@@ -68,7 +68,7 @@ test(
       "data-section",
       "history",
     );
-    const rows = card.getByRole("table").getByRole("rowgroup").nth(1).getByRole("row");
+    const rows = card.getByRole("table").getByRole("row");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText("AB-1");
     await expect(rows.nth(1)).toContainText("AB-2");
@@ -95,7 +95,7 @@ test(
 
     await page.getByRole("tab", { name: "Variants" }).click();
     const panel = page.getByRole("tabpanel");
-    const rows = panel.getByRole("table").getByRole("rowgroup").nth(1).getByRole("row");
+    const rows = panel.getByRole("table").getByRole("row");
     await expect(rows).toHaveCount(1);
 
     await panel.getByRole("button", { name: "Actions for HO-RED" }).click();

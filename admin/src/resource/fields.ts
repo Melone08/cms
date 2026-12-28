@@ -166,7 +166,8 @@ export function describeFields(
       indexed: false,
       implicit: false,
       tab: null,
-      width: "full",
+      // A field of the form itself fills its narrow column, as a half one does in the editor.
+      width: prefix === "" ? "half" : "full",
       default: field.default ?? null,
       options,
     });

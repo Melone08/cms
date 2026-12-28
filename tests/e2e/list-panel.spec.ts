@@ -407,6 +407,7 @@ test.describe("on a phone", () => {
       "Publish",
       "Unpublish",
       "Delete",
+      "", // "Close"
     ]);
     await page.getByRole("menuitem", { name: "Select all on this page" }).click();
     await expect(bar).toContainText("20 selected");

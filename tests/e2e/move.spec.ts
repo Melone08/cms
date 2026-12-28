@@ -237,7 +237,7 @@ test("AC-MOVE-02 View redirects lists the automatic redirect of the move", async
     .filter({ has: page.getByRole("cell", { name: "/about/team", exact: true }) });
   await expect(row).toHaveCount(1);
   const cells = (await row.getByRole("cell").allTextContents()).map((c) => c.trim());
-  expect(cells[headers.indexOf("To")]).toBe("Team (/team)");
+  expect(cells[headers.indexOf("To")]).toBe("Team/team");
   expect(cells[headers.indexOf("Origin")]).toBe("Automatic");
 });
 

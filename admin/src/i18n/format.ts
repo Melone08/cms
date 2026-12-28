@@ -32,19 +32,25 @@ export function formatDateTimeShort(iso: string, now: Date = new Date(), tz?: st
 
 /**
  * "today, 10:00" / "vandaag, 10:00" on the day of `now`, and as `formatDateTimeShort` before and
- * after it. `standalone` starts it with a capital, for a date that does not follow other words.
+ * after it. `standalone` starts it with a capital, for a date that does not follow other words;
+ * `yesterday` also names the day before, as in a table of recent dates.
  */
 export function formatDateTimeRecent(
   iso: string,
   {
     standalone = false,
+    yesterday = false,
     now = new Date(),
     tz,
-  }: { standalone?: boolean; now?: Date; tz?: string } = {},
+  }: { standalone?: boolean; yesterday?: boolean; now?: Date; tz?: string | undefined } = {},
 ): string {
   const day = dateTime({ dateStyle: "short" }, tz);
-  if (day.format(new Date(iso)) !== day.format(now)) return formatDateTimeShort(iso, now, tz);
-  const today = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(0, "day");
+  const at = day.format(new Date(iso));
+  const before = new Date(now);
+  before.setDate(before.getDate() - 1);
+  const days = at === day.format(now) ? 0 : yesterday && at === day.format(before) ? -1 : null;
+  if (days === null) return formatDateTimeShort(iso, now, tz);
+  const today = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(days, "day");
   const word = standalone
     ? `${today.charAt(0).toLocaleUpperCase(locale())}${today.slice(1)}`
     : today;

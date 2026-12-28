@@ -74,7 +74,7 @@ test("AC-REDIR-01 the redirects list shows the manual and the automatic redirect
   await expect(bodyRows(page)).toHaveCount(2);
   expect(await rows(page)).toEqual([
     { From: "/old-contact", To: "/contact", Type: "301 Permanent", Origin: "Manual" },
-    { From: "/about-us", To: "About us (/about)", Type: "301 Permanent", Origin: "Automatic" },
+    { From: "/about-us", To: "About us/about", Type: "301 Permanent", Origin: "Automatic" },
   ]);
 });
 
@@ -106,7 +106,7 @@ test("AC-REDIR-03 a manual redirect to a page answers with its type", async ({ p
   await expect(form).toHaveCount(0);
   expect(await rows(page)).toContainEqual({
     From: "/promo",
-    To: "Spring campaign (/spring-campaign)",
+    To: "Spring campaign/spring-campaign",
     Type: "302 Temporary",
     Origin: "Manual",
   });

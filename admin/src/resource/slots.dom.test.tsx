@@ -324,7 +324,7 @@ test("AC-ASLOT-06 a card shows its first rows, the count and the header controls
   });
   const card = await screen.findByRole("region", { name: "Variants" });
   await within(card).findByText("7 variants");
-  expect(within(card).getAllByRole("row").slice(1)).toHaveLength(3);
+  expect(within(card).getAllByRole("row")).toHaveLength(3);
   expect(within(card).getByRole("button", { name: "Add variant" })).toBeTruthy();
   const read = data.calls.find((call) => call.name === "shop_variant_list");
   expect(read?.input).toMatchObject({ leaf: doc.leaf, per_page: 3 });
@@ -401,19 +401,35 @@ test("the slot reads as the index loader does: fixed input, default sort and typ
   const { data } = renderEditScreen(doc, {
     query: { tab: "shop.variants" },
     value,
-    answers: { shop_variant_list: () => Promise.resolve(EMPTY) },
+    answers: {
+      shop_variant_list: () =>
+        Promise.resolve({
+          items: [
+            { id: "v1", leaf: doc.leaf, sku: "HO-RED", price: 100, active: true, version: 1 },
+          ],
+          total: 1,
+          page: 1,
+          per_page: 50,
+        }),
+    },
   });
-  await screen.findByText("No variants yet.");
+  await screen.findByText("HO-RED");
   const user = userEvent.setup();
-  await user.click(screen.getByRole("radio", { name: "Inactive" }));
+  const choose = async (option: string) => {
+    await user.click(screen.getByRole("button", { name: /^Filter and sort/ }));
+    await user.click(await screen.findByRole("combobox", { name: "Status" }));
+    await user.click(await screen.findByRole("option", { name: option }));
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+  };
+  await choose("Inactive");
   await waitFor(() => {
     expect(variantReads(data)).toHaveLength(2);
   });
-  await user.click(screen.getByRole("radio", { name: "Active" }));
+  await choose("Active");
   await waitFor(() => {
     expect(variantReads(data)).toHaveLength(3);
   });
-  // The radio's values are text; the read takes the boolean its input schema gives `active`.
+  // The filter's values are text; the read takes the boolean its input schema gives `active`.
   expect(variantReads(data)).toEqual([
     { channel: "web", sort: "sku", leaf: doc.leaf },
     { channel: "web", sort: "sku", active: false, leaf: doc.leaf },

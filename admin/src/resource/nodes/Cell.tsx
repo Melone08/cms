@@ -1,28 +1,89 @@
-// A column's value in a table cell or a `fields` section: the column kinds of the vocabulary, and
-// the unsupported node for a kind this bundle does not know.
+// A column's value in a table cell, in a line of a row on a phone or in a `fields` section: the
+// column kinds of the vocabulary, and the unsupported node for a kind this bundle does not know.
 
 import { clsx } from "clsx";
-import { Bot } from "lucide-react";
+import {
+  ArrowRight,
+  Bot,
+  CircleAlert,
+  CircleSlash,
+  Clock,
+  CornerDownRight,
+  Mail,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useSchema } from "../../data/schema";
 import { t } from "../../i18n";
-import { formatDate, formatDateTime, formatNumber, wholeDaysUntil } from "../../i18n/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatDateTimeRecent,
+  formatNumber,
+  wholeDaysUntil,
+} from "../../i18n/format";
 import { Avatar } from "../../ui/Avatar";
+import { Badge } from "../../ui/Badge";
 import { Icon } from "../../ui/Icon";
 import { Link } from "../../ui/Link";
 import { ToneBadge } from "../../ui/ToneBadge";
+import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { useDescription, useTimeZone } from "../context";
 import { holds, memberAt, str, type RefScope } from "../refs";
+import { targetPath } from "../target";
 import { actorText, labelText, textOf } from "../texts";
 import type { ColumnJson, ResourceJson } from "../types";
 import { widgets } from "../widgets";
 
-/** The colour of a label's dot (`ColumnJson.dots`), in the status colours. */
-const DOTS: Readonly<Record<string, string>> = {
-  positive: "text-status-published",
-  pending: "text-status-scheduled",
-  neutral: "text-muted",
+/** A state as a mark and its label in one colour; `null` as the icon is a dot. */
+const STATES: Readonly<Record<string, { icon: LucideIcon | null; ink: string }>> = {
+  // `ColumnJson.dots`
+  positive: { icon: null, ink: "text-status-published" },
+  pending: { icon: Mail, ink: "text-status-scheduled" },
+  neutral: { icon: CircleSlash, ink: "text-muted" },
+  // The tones of a badge column.
+  success: { icon: null, ink: "text-status-published" },
+  warning: { icon: TriangleAlert, ink: "text-warning" },
+  danger: { icon: CircleAlert, ink: "text-danger" },
 };
+
+function State({ look, children }: { look: string; children: ReactNode }) {
+  const { icon, ink } = STATES[look] ?? { icon: CircleSlash, ink: "text-muted" };
+  return (
+    <span
+      data-tone={look}
+      className={clsx(
+        "inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap [&>svg]:size-3",
+        ink,
+      )}
+    >
+      {icon === null ? (
+        <span aria-hidden="true" className="mx-0.5 size-2 shrink-0 rounded-full bg-current" />
+      ) : (
+        <Icon icon={icon} name="state" />
+      )}
+      {children}
+    </span>
+  );
+}
+
+/** A warning below a value: why something does not work as it stands. */
+export function Note({ children, hidden = false }: { children: ReactNode; hidden?: boolean }) {
+  return (
+    <span
+      // The control the note is about has it as its description.
+      aria-hidden={hidden ? true : undefined}
+      className="inline-flex items-center gap-1.5 text-xs font-normal text-warning [&>svg]:size-3 [&>svg]:shrink-0"
+    >
+      <Icon icon={TriangleAlert} name="triangle-alert" />
+      {children}
+    </span>
+  );
+}
+
+/** The days left from which the purge of an item is a warning. */
+const FEW_DAYS = 3;
 
 /** What the bundle shows for a node it does not know: a text, no request and no import. */
 export function UnsupportedNode() {
@@ -49,34 +110,8 @@ export function now(): Date {
   return new Date();
 }
 
-/** The path of the screen of an audit target, or `null` when it has none. */
-function targetPath(
-  target: Record<string, unknown>,
-  site: string | null,
-  resources: readonly ResourceJson[],
-): string | null {
-  if (target["state"] !== undefined && target["state"] !== "exists") return null;
-  const id = typeof target["id"] === "string" ? target["id"] : null;
-  if (id === null) return null;
-  switch (target["kind"]) {
-    case "leaf":
-      return site === null ? null : `/admin/sites/${site}/leaves/${id}`;
-    case "asset":
-      return `/admin/assets/${id}`;
-    case "user":
-      return `/admin/users/${id}`;
-    case "token": {
-      const owner = typeof target["owner"] === "string" ? target["owner"] : null;
-      return owner === null ? null : `/admin/users/${owner}`;
-    }
-    default: {
-      const resource = resources.find((entry) => entry.audit_target === target["kind"]);
-      return resource?.paths.detail === null || resource === undefined
-        ? null
-        : `/admin${resource.paths.detail.replace("{id}", encodeURIComponent(id))}`;
-    }
-  }
-}
+/** Where a value stands: a cell of a table, a line of a row on a phone, or a detail. */
+export type Place = "cell" | "line" | "detail";
 
 /** The value of a column for a row. */
 export function CellValue({
@@ -85,6 +120,7 @@ export function CellValue({
   scope,
   resource,
   detailPath,
+  place = "detail",
 }: {
   column: ColumnJson;
   row: unknown;
@@ -92,6 +128,7 @@ export function CellValue({
   resource: ResourceJson | null;
   /** The detail of the row, for a column that links to it. */
   detailPath?: string | null;
+  place?: Place;
 }) {
   const description = useDescription();
   const schema = useSchema();
@@ -115,50 +152,90 @@ export function CellValue({
       content = typeof value === "number" ? formatNumber(value) : nullText;
       break;
     case "datetime":
-      content = typeof value === "string" && !blank ? formatDateTime(value, zone) : nullText;
+      content =
+        typeof value !== "string" || blank ? (
+          nullText
+        ) : place === "detail" ? (
+          formatDateTime(value, zone)
+        ) : (
+          <time dateTime={value} title={formatDateTime(value, zone)}>
+            {formatDateTimeRecent(value, {
+              standalone: true,
+              yesterday: true,
+              now: now(),
+              tz: zone,
+            })}
+          </time>
+        );
       break;
     case "date":
-      content = typeof value === "string" && !blank ? formatDate(value, zone) : nullText;
-      break;
-    case "days_until":
       content =
-        typeof value === "string" && !blank
-          ? t("resource.daysUntil", { n: wholeDaysUntil(value, now()) })
-          : nullText;
+        typeof value !== "string" || blank ? (
+          nullText
+        ) : (
+          <time dateTime={value} title={formatDateTime(value, zone)}>
+            {formatDate(value, zone)}
+          </time>
+        );
       break;
+    case "days_until": {
+      if (typeof value !== "string" || blank) {
+        content = nullText;
+        break;
+      }
+      const days = wholeDaysUntil(value, now());
+      const text = t("resource.daysUntil", { n: days });
+      content =
+        days >= FEW_DAYS ? (
+          text
+        ) : place === "line" ? (
+          <span className="text-warning">{text}</span>
+        ) : (
+          <ToneBadge tone="warning" icon={Clock}>
+            {text}
+          </ToneBadge>
+        );
+      break;
+    }
     case "badge": {
       const tone = blank ? undefined : column.tones[str(value)];
       content =
-        tone === undefined ? null : (
-          <ToneBadge tone={tone.tone}>{textOf(tone.text, textScope)}</ToneBadge>
-        );
+        tone === undefined ? null : <State look={tone.tone}>{textOf(tone.text, textScope)}</State>;
       break;
     }
     case "label": {
       const label = blank ? nullText : labelText(column.source ?? "", value, description, schema);
-      const dot = blank ? undefined : DOTS[column.dots[str(value)] ?? ""];
-      content =
-        dot === undefined ? (
-          label
-        ) : (
-          <span className={clsx("inline-flex items-center gap-1.5", dot)}>
-            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-            {label}
-          </span>
-        );
+      const dot = blank ? undefined : column.dots[str(value)];
+      content = dot === undefined ? label : <State look={dot}>{label}</State>;
       break;
     }
     case "actor": {
       const actor = actorText(value, description);
-      content = actor.agent ? (
-        <span className="inline-flex items-center gap-1">
-          <Icon icon={Bot} name="agent" />
-          {actor.text}
-          <span className="text-xs text-muted">{t("resource.agent")}</span>
-        </span>
-      ) : (
-        actor.text
-      );
+      if (!actor.agent) {
+        content = actor.text;
+      } else if (place === "line") {
+        content = (
+          <>
+            <VisuallyHidden>{`${t("resource.agent")} `}</VisuallyHidden>
+            {actor.text}
+          </>
+        );
+      } else {
+        content = (
+          <span className="inline-flex items-center gap-2.5">
+            <Icon icon={Bot} name="agent" />
+            <span className="flex flex-col gap-0.5">
+              <span className="flex flex-wrap items-center gap-2 font-medium text-text">
+                {actor.name}
+                <Badge>{t("resource.agent")}</Badge>
+              </span>
+              {actor.owner === null ? null : (
+                <span className="text-xs text-muted">{actor.owner}</span>
+              )}
+            </span>
+          </span>
+        );
+      }
       break;
     }
     case "target": {
@@ -171,14 +248,23 @@ export function CellValue({
         typeof site === "string" ? site : null,
         description.resources,
       );
-      content = path === null ? label : <Link to={path}>{label}</Link>;
+      content =
+        path === null || place === "line" ? (
+          label
+        ) : (
+          <Link to={path} className="font-medium">
+            {label}
+          </Link>
+        );
       break;
     }
     case "widget":
       if (column.widget === "scope_matrix") {
-        content = <widgets.scope_matrix.Summary value={value} />;
+        content = <widgets.scope_matrix.Summary value={value} inline={place === "line"} />;
       } else if (column.widget === "role_assignments") {
-        content = <widgets.role_assignments.Summary value={value} roles={scopeRoles(scope)} />;
+        content = (
+          <widgets.role_assignments.Summary value={value} roles={scopeRoles(scope)} row={row} />
+        );
       } else {
         content = <UnsupportedNode />;
       }
@@ -189,17 +275,6 @@ export function CellValue({
   if (column.link === "detail" && detailPath !== undefined && detailPath !== null) {
     content = <Link to={detailPath}>{content}</Link>;
   }
-  if (column.avatar && typeof value === "string") {
-    content = (
-      <span className="inline-flex items-center gap-2.5 font-medium">
-        <Avatar
-          name={value}
-          current={typeof scope.user === "string" && memberAt(row, "id") === scope.user}
-        />
-        {content}
-      </span>
-    );
-  }
   const secondary =
     column.secondary === null || !holds(column.secondary.when, { ...scope, row })
       ? null
@@ -208,15 +283,66 @@ export function CellValue({
         : textOf(column.secondary.text, textScope);
   const badges = column.badges.filter((badge) => holds(badge.when, { ...scope, row }));
   if (secondary === null && badges.length === 0) return <>{content}</>;
+  // A date has its state in a badge; any other value has what is wrong with it below.
+  const dated = column.kind === "date" || column.kind === "datetime";
+  const marks = badges.map((badge, index) => {
+    const text = textOf(badge.text, textScope);
+    return !dated && badge.tone === "warning" ? (
+      <Note key={index}>{text}</Note>
+    ) : (
+      <ToneBadge key={index} tone={badge.tone} {...(dated ? { icon: Clock } : {})}>
+        {text}
+      </ToneBadge>
+    );
+  });
+  if (place === "line") {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+        {content}
+        {secondary === null ? null : (
+          <span className={content === null || content === "" ? undefined : "text-muted"}>
+            {secondary}
+          </span>
+        )}
+        {marks}
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <span>{content}</span>
-      {secondary === null ? null : <span className="text-muted">{secondary}</span>}
-      {badges.map((badge, index) => (
-        <ToneBadge key={index} tone={badge.tone}>
-          {textOf(badge.text, textScope)}
-        </ToneBadge>
-      ))}
+    <span className="inline-flex flex-col items-start gap-1">
+      {content === null || content === "" ? null : <span>{content}</span>}
+      {secondary === null ? null : (
+        <span className="text-xs font-normal text-muted">{secondary}</span>
+      )}
+      {marks}
+    </span>
+  );
+}
+
+/** A person in a table: the initials before the name, and "You" after one's own. */
+export function Person({
+  name,
+  current,
+  children,
+}: {
+  name: string;
+  current: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <Avatar name={name} current={current} />
+      {children}
+      {current ? <Badge>{t("users.you")}</Badge> : null}
+    </span>
+  );
+}
+
+/** The arrow before where a redirect leads. */
+export function TargetArrow({ line }: { line: boolean }) {
+  return (
+    <span className="shrink-0 text-muted">
+      <Icon icon={line ? CornerDownRight : ArrowRight} name="arrow" />
     </span>
   );
 }

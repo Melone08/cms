@@ -17,16 +17,21 @@ import { useFieldValues, useResourceForm } from "../../form/resource";
 import { t, tMessage } from "../../i18n";
 import { formatTime } from "../../i18n/format";
 import { AlertDialog } from "../../ui/AlertDialog";
+import { Banner } from "../../ui/Banner";
 import { Button } from "../../ui/Button";
+import { DialogActions } from "../../ui/DialogActions";
 import { InlineError } from "../../ui/InlineError";
 import { useDescription, useTimeZone } from "../context";
+import { conflictText } from "../errors";
 import { describeFields, initialValues, inputOf } from "../fields";
+import { formParts } from "../layout";
 import { memberAt, type RefScope } from "../refs";
-import { actorText, textOf } from "../texts";
-import type { FormJson, ResourceJson } from "../types";
+import { actorText, hintOf, textOf } from "../texts";
+import type { FormFieldJson, FormJson, ResourceJson, TextJson } from "../types";
 import { widgets } from "../widgets";
 import { hasScope } from "../widgets/ScopeMatrix";
 import { assignmentsProblem, rolesOf } from "../widgets/RoleAssignments";
+import { Part } from "./Part";
 
 /** What a form needs to reload its record after a conflict. */
 export interface RecordSource {
@@ -55,8 +60,15 @@ export interface ResourceFormProps {
   onForm?: (form: LeafForm) => void;
   /** A save starts or ends (a dialog stays open meanwhile, for a result that shows once). */
   onSaving?: (saving: boolean) => void;
-  /** Buttons after the submit button ("Cancel" of a dialog). */
+  /** The buttons of a dialog before the submit button ("Cancel"). */
   actions?: ReactNode;
+  /**
+   * The form's DOM id, for a submit button in the screen's bar: the form then has none itself.
+   * `onSaving` says while it is busy.
+   */
+  formId?: string;
+  /** The form stands on the screen, in parts with a heading, instead of in a dialog. */
+  parted?: boolean;
   /** Field inputs the form does not render; their values come from `input`. */
   hidden?: readonly string[];
   /** A page or inline form asks "Leave without saving?" while it is dirty; the guard's title. */
@@ -124,6 +136,8 @@ export function ResourceForm(props: ResourceFormProps) {
   const [widgetRefusals, setWidgetRefusals] = useState<
     readonly { input: string; value: unknown; text: string }[]
   >([]);
+  /** Why the action was refused, when the form has its own words for it. */
+  const [ownRefusal, setOwnRefusal] = useState<TextJson | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const basisOf = (version: unknown, held: Readonly<Record<string, unknown>>): Basis => ({
     version,
@@ -258,6 +272,7 @@ export function ResourceForm(props: ResourceFormProps) {
     setBusy(true);
     props.onSaving?.(true);
     setSummary([]);
+    setOwnRefusal(null);
     setWidgetRefusals([]);
     try {
       const shown = basisOf(versionOf(latest.current), initialValues(fields, latest.current));
@@ -313,7 +328,9 @@ export function ResourceForm(props: ResourceFormProps) {
           time: info?.at === null || info === null ? "" : formatTime(info.at, zone),
         });
       } else {
-        props.onError(failure);
+        const own = props.parted === true ? conflictText(failure, description.errors) : null;
+        if (own === null) props.onError(failure);
+        else setOwnRefusal(own);
       }
     } finally {
       busyRef.current = false;
@@ -346,72 +363,109 @@ export function ResourceForm(props: ResourceFormProps) {
     [form, idPrefix],
   );
 
+  /** The form's parts: a core form's own, else one with the name of what it is about. */
+  const partsOf = (): { heading: string; hint: string | null; fields: FormFieldJson[] }[] => {
+    const parts = formParts(description.action);
+    if (parts === null) {
+      return [{ heading: textOf(resource.singular, textScope), hint: null, fields }];
+    }
+    return parts.map((part) => ({
+      heading: t(part.heading),
+      hint: part.hint === null ? null : t(part.hint),
+      fields: fields.filter((field) => part.fields.includes(field.input)),
+    }));
+  };
+
+  /** A field of the form; `heading` is that of its part, which a widget does not repeat. */
+  const renderField = (field: FormFieldJson, heading: string | null) => {
+    if (field.type !== "widget") {
+      const fieldDescription = described.fields.find((entry) => entry.handle === field.input);
+      return fieldDescription === undefined ? null : (
+        <Field
+          key={field.input}
+          field={fieldDescription}
+          name={`fields.${field.input}`}
+          path={[{ field: field.input }]}
+        />
+      );
+    }
+    const label = textOf(field.label, textScope);
+    const problem = submitted ? widgetError(field.input) : null;
+    const setValue = (value: unknown) => {
+      form.setValue(`fields.${field.input}`, value);
+    };
+    return (
+      <div key={field.input} id={`${idPrefix}widget-${field.input}`}>
+        {field.widget === "scope_matrix" ? (
+          <widgets.scope_matrix.Editor
+            label={label}
+            value={values[field.input]}
+            onChange={setValue}
+            error={problem}
+          />
+        ) : field.widget === "role_assignments" ? (
+          <widgets.role_assignments.Editor
+            label={label}
+            hideLabel={label === heading}
+            value={values[field.input]}
+            onChange={setValue}
+            roles={roles}
+            error={problem}
+          />
+        ) : (
+          <InlineError>{t("resource.unsupported")}</InlineError>
+        )}
+      </div>
+    );
+  };
+  const submitButton = (
+    <Button type="submit" variant="primary" busy={busy}>
+      {textOf(description.submit, textScope)}
+    </Button>
+  );
+
   return (
     <FormContext.Provider value={contextValue}>
       <form
         noValidate
-        className="flex flex-col gap-4"
+        {...(props.formId === undefined ? {} : { id: props.formId })}
+        className={props.parted === true ? "flex flex-col" : "flex flex-col gap-5"}
         data-dirty={dirty ? "true" : "false"}
         onSubmit={(event) => {
           void submit(event);
         }}
       >
-        {summary.length === 0 ? null : (
-          <div role="alert">
-            <p>{t("resource.formProblems")}</p>
-            <ul>
-              {summary.map((text, index) => (
-                <li key={index}>{text}</li>
-              ))}
-            </ul>
+        {ownRefusal === null ? null : (
+          <div className={props.parted === true ? "pt-5" : undefined}>
+            <Banner tone="warning" alert title={textOf(ownRefusal, textScope)}>
+              {hintOf(ownRefusal) ?? undefined}
+            </Banner>
           </div>
         )}
-        {fields.map((field) => {
-          if (field.type !== "widget") {
-            const fieldDescription = described.fields.find((entry) => entry.handle === field.input);
-            return fieldDescription === undefined ? null : (
-              <Field
-                key={field.input}
-                field={fieldDescription}
-                name={`fields.${field.input}`}
-                path={[{ field: field.input }]}
-              />
-            );
-          }
-          const label = textOf(field.label, textScope);
-          const problem = submitted ? widgetError(field.input) : null;
-          const setValue = (value: unknown) => {
-            form.setValue(`fields.${field.input}`, value);
-          };
-          return (
-            <div key={field.input} id={`${idPrefix}widget-${field.input}`}>
-              {field.widget === "scope_matrix" ? (
-                <widgets.scope_matrix.Editor
-                  label={label}
-                  value={values[field.input]}
-                  onChange={setValue}
-                  error={problem}
-                />
-              ) : field.widget === "role_assignments" ? (
-                <widgets.role_assignments.Editor
-                  label={label}
-                  value={values[field.input]}
-                  onChange={setValue}
-                  roles={roles}
-                  error={problem}
-                />
-              ) : (
-                <InlineError>{t("resource.unsupported")}</InlineError>
-              )}
-            </div>
-          );
-        })}
-        <div className="flex gap-2">
-          <Button type="submit" variant="primary" busy={busy}>
-            {textOf(description.submit, textScope)}
-          </Button>
-          {props.actions}
-        </div>
+        {summary.length === 0 ? null : (
+          <div className={props.parted === true ? "pt-5" : undefined}>
+            <Banner tone="danger" title={t("resource.formProblems")}>
+              {summary.join(" ")}
+            </Banner>
+          </div>
+        )}
+        {props.parted === true
+          ? partsOf().map((part, index) => (
+              <Part key={index} heading={part.heading} hint={part.hint}>
+                {part.fields.map((field) => renderField(field, part.heading))}
+              </Part>
+            ))
+          : fields.map((field) => renderField(field, null))}
+        {props.formId === undefined ? (
+          props.actions === undefined ? (
+            <div className={props.parted === true ? "py-5" : undefined}>{submitButton}</div>
+          ) : (
+            <DialogActions>
+              {props.actions}
+              {submitButton}
+            </DialogActions>
+          )
+        ) : null}
       </form>
       {guard}
       <AlertDialog
@@ -424,26 +478,24 @@ export function ResourceForm(props: ResourceFormProps) {
           actor: conflict?.actor ?? "",
           time: conflict?.time ?? "",
         })}
+        closeButton
         initialFocus={cancelRef}
       >
         <Button
-          type="button"
+          ref={cancelRef}
+          onClick={() => {
+            setConflict(null);
+          }}
+        >
+          {t("common.cancel")}
+        </Button>
+        <Button
           variant="primary"
           onClick={() => {
             void reloadRecord();
           }}
         >
           {t("resource.conflict.reload")}
-        </Button>
-        <Button
-          ref={cancelRef}
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            setConflict(null);
-          }}
-        >
-          {t("common.cancel")}
         </Button>
       </AlertDialog>
     </FormContext.Provider>

@@ -5,8 +5,9 @@ import { VisuallyHidden } from "./VisuallyHidden";
 /**
  * A native table with a visually hidden caption and 48 px rows. Links in cells use the text colour,
  * not the accent. It stands in a box with a hairline outline; `layout="list"` joins it to the
- * toolbar above and runs it to the sides of the screen, and on a phone makes a block of it, whose rows the caller lays out. CSS takes the
- * roles from a table that is not laid out as one, so its parts then name them (`role`).
+ * toolbar above and runs it to the sides of the screen, and on a phone makes a block of it, whose
+ * rows the caller lays out; `layout="rows"` is that block at every width. CSS takes the roles from a
+ * table that is not laid out as one, so its parts then name them (`role`).
  */
 export function Table({
   caption,
@@ -14,17 +15,19 @@ export function Table({
   children,
 }: {
   caption: string;
-  layout?: "box" | "list";
+  layout?: "box" | "list" | "rows";
   children: ReactNode;
 }) {
   return (
     <table
-      {...(layout === "list" ? { role: "table", "aria-label": caption } : {})}
+      {...(layout !== "box" ? { role: "table", "aria-label": caption } : {})}
       className={clsx(
         "border-collapse bg-surface text-base [&_td_a]:text-text [&_thead_th]:bg-bg",
         layout === "box"
           ? "w-full border border-border-default"
-          : "-mx-gutter -mt-4 w-[calc(100%+2*var(--spacing-gutter))] max-md:mx-0 max-md:block max-md:w-full md:border-t md:border-border-default md:[&_:is(th,td):first-child]:pl-[calc(var(--spacing-gutter)+1rem)] md:[&_:is(th,td):last-child]:pr-[calc(var(--spacing-gutter)+1rem)]",
+          : layout === "rows"
+            ? "block w-full"
+            : "-mx-gutter -mt-4 w-[calc(100%+2*var(--spacing-gutter))] max-md:mx-0 max-md:block max-md:w-full md:border-t md:border-border-default md:[&_:is(th,td):first-child]:pl-[calc(var(--spacing-gutter)+1rem)] md:[&_:is(th,td):last-child]:pr-[calc(var(--spacing-gutter)+1rem)]",
       )}
     >
       <caption>

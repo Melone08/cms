@@ -9,6 +9,8 @@ import { useSchema } from "../data/schema";
 import { useSession } from "../data/session";
 import { t } from "../i18n";
 import { resourceOf, useDescription } from "./context";
+import { Badge } from "../ui/Badge";
+import { HeaderControls } from "./nodes/Controls";
 import { ResourceTable } from "./nodes/ResourceTable";
 import type { RefScope } from "./refs";
 import { tableInput, useTableRows } from "./rows";
@@ -70,6 +72,7 @@ export default function LeafSlot({
   };
   const body = (
     <ResourceTable
+      slot
       table={table}
       resource={resource}
       rows={card && rows !== null ? { items: rows.items } : rows}
@@ -83,21 +86,46 @@ export default function LeafSlot({
       failure={read.failure === null ? null : { error: read.failure, retry: read.reload }}
     />
   );
-  if (!card) return body;
   const textScope = { ...scope, resource, schema };
+  const texts = {
+    singular: textOf(resource.singular, textScope),
+    plural: textOf(resource.label, textScope),
+  };
+  const add = (
+    <HeaderControls
+      controls={table.header_controls}
+      resource={resource}
+      scope={scope}
+      place="part"
+    />
+  );
+  if (!card) {
+    return (
+      <section aria-labelledby={headingId} className="flex flex-col gap-5">
+        <div className="flex min-h-control items-center gap-3">
+          <h2 id={headingId} tabIndex={-1} className="text-md font-semibold text-text outline-none">
+            {texts.plural}
+          </h2>
+          {rows?.total === undefined ? null : <Badge>{rows.total}</Badge>}
+          <span className="ml-auto">{add}</span>
+        </div>
+        {body}
+        <p className="text-sm text-muted">
+          {t("resource.slot.separate", { plural: texts.plural })}
+        </p>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={headingId} className={DETAILS_SECTION}>
       <h2 id={headingId} tabIndex={-1} className={DETAILS_HEADING}>
         {textOf(slot.label, textScope)}
       </h2>
+      {add}
       {body}
       {rows?.total === undefined ? null : (
         <p className="text-sm text-muted">
-          {t("resource.slot.count", {
-            n: rows.total,
-            singular: textOf(resource.singular, textScope),
-            plural: textOf(resource.label, textScope),
-          })}
+          {t("resource.slot.count", { n: rows.total, ...texts })}
         </p>
       )}
     </section>

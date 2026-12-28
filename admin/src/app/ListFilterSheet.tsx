@@ -52,6 +52,39 @@ function orderOptions(kind: SortKind): SelectOption<"ascending" | "descending">[
   ];
 }
 
+/** What a list is sorted by and in which order, as two selects in a sheet. */
+export function SortFields({
+  columns,
+  sort,
+  onChange,
+}: {
+  columns: readonly SortColumn[];
+  sort: ListSort;
+  onChange: (sort: ListSort) => void;
+}) {
+  const kind = columns.find((column) => column.value === sort.column)?.kind ?? "other";
+  return (
+    <>
+      <Select
+        label={t("list.sortBy")}
+        value={sort.column}
+        options={columns}
+        onValueChange={(column) => {
+          onChange({ ...sort, column });
+        }}
+      />
+      <Select
+        label={t("list.order")}
+        value={sort.descending ? "descending" : "ascending"}
+        options={orderOptions(kind)}
+        onValueChange={(value) => {
+          onChange({ ...sort, descending: value === "descending" });
+        }}
+      />
+    </>
+  );
+}
+
 /**
  * The filters and the sort of a list on a phone, in a sheet. The choices are a draft until "Apply
  * filters"; closing the sheet drops them. `onClear` is absent while nothing is filtered.
@@ -75,7 +108,6 @@ export function ListFilterSheet({
     Object.fromEntries(filters.map((filter) => [filter.name, filter.value])),
   );
   const [order, setOrder] = useState(sort);
-  const kind = columns.find((column) => column.value === order.column)?.kind ?? "other";
   return (
     <Dialog
       open
@@ -104,24 +136,7 @@ export function ListFilterSheet({
           />
         ))}
         {columns.length === 0 ? null : (
-          <>
-            <Select
-              label={t("list.sortBy")}
-              value={order.column}
-              options={columns}
-              onValueChange={(column) => {
-                setOrder((current) => ({ ...current, column }));
-              }}
-            />
-            <Select
-              label={t("list.order")}
-              value={order.descending ? "descending" : "ascending"}
-              options={orderOptions(kind)}
-              onValueChange={(value) => {
-                setOrder((current) => ({ ...current, descending: value === "descending" }));
-              }}
-            />
-          </>
+          <SortFields columns={columns} sort={order} onChange={setOrder} />
         )}
         <DialogActions>
           {onClear === undefined ? null : (

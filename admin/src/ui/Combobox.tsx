@@ -27,6 +27,7 @@ export function Combobox({
   busy = false,
   inputRef,
   icon,
+  hideLabel = false,
 }: {
   label: string;
   options: readonly ComboboxOption[];
@@ -42,6 +43,8 @@ export function Combobox({
   inputRef?: Ref<HTMLInputElement>;
   /** Stands before the text. */
   icon?: LucideIcon;
+  /** Keeps the label for assistive technology only, as in a toolbar of filters. */
+  hideLabel?: boolean;
 }) {
   const id = useId();
   const emptyRef = useRef<HTMLDivElement>(null);
@@ -67,7 +70,7 @@ export function Combobox({
           })}
     >
       <div className="flex flex-col gap-[7px]">
-        <label htmlFor={id} className="text-base font-medium text-text">
+        <label htmlFor={id} className={hideLabel ? "sr-only" : "text-base font-medium text-text"}>
           {label}
         </label>
         <span className="relative flex items-center">
@@ -93,7 +96,12 @@ export function Combobox({
               event.preventDefault();
               button.focus();
             }}
-            className={clsx(FIELD, "h-field w-full pr-9", icon !== undefined && "pl-9.5")}
+            className={clsx(
+              FIELD,
+              "w-full pr-9",
+              hideLabel ? "h-control placeholder:text-text" : "h-field",
+              icon !== undefined && "pl-9.5",
+            )}
           />
           <span className="pointer-events-none absolute right-3 text-muted">
             <Icon icon={ChevronsUpDown} name="chevrons-up-down" />

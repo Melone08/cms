@@ -1,7 +1,9 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { clsx } from "clsx";
-import { Check, ChevronRight, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, X, type LucideIcon } from "lucide-react";
 import { Fragment, useId, type ReactElement, type ReactNode } from "react";
+import { t } from "../i18n";
+import { RAIL, useMediaQuery } from "../lib/media";
 import { Icon } from "./Icon";
 
 export interface MenuItem {
@@ -39,9 +41,26 @@ export const SHEET =
 /** The title of a sheet, which the menu's accessible name already holds. */
 function SheetTitle({ children }: { children: string }) {
   return (
-    <p aria-hidden="true" className="px-[11px] pb-2 text-dialog font-semibold md:hidden">
+    <p
+      aria-hidden="true"
+      className="truncate pr-12 pb-2 pl-[11px] text-dialog font-semibold md:hidden"
+    >
       {children}
     </p>
+  );
+}
+
+/** "Close" in the corner of a sheet: an item, since a menu holds nothing else, after the others. */
+function SheetClose() {
+  const phone = !useMediaQuery(RAIL);
+  if (!phone) return null;
+  return (
+    <Base.Item
+      aria-label={t("common.close")}
+      className="absolute top-3.5 right-2.5 inline-flex size-control items-center justify-center rounded-md text-body outline-none data-highlighted:bg-surface-sunken"
+    >
+      <Icon icon={X} name="x" />
+    </Base.Item>
   );
 }
 
@@ -116,6 +135,7 @@ function Items({ items }: { items: readonly MenuItem[] }) {
               <Base.Popup className={clsx(POPUP, SHEET)}>
                 <SheetTitle>{item.label.replace(/…$/, "")}</SheetTitle>
                 <Items items={item.children} />
+                <SheetClose />
               </Base.Popup>
             </Base.Positioner>
           </Base.Portal>
@@ -188,6 +208,7 @@ export function Menu({
           >
             {sheetTitle === undefined ? null : <SheetTitle>{sheetTitle}</SheetTitle>}
             <Items items={items} />
+            {sheetTitle === undefined ? null : <SheetClose />}
           </Base.Popup>
         </Base.Positioner>
       </Base.Portal>
@@ -267,6 +288,7 @@ export function RadioMenu({
                 </Base.RadioGroup>
               </Base.Group>
             ))}
+            {sheetTitle === undefined ? null : <SheetClose />}
           </Base.Popup>
         </Base.Positioner>
       </Base.Portal>
