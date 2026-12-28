@@ -189,3 +189,27 @@ test("AC-AFORM-48 a publish refused after the create opens the new article with 
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Launch");
   await expect(page.getByRole("status").filter({ hasText: "Published on English" })).toHaveCount(0);
 });
+
+test("AC-CREATE-10 on a tablet the slug is edited in the Details panel", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1080 });
+  await loginAs(page, "ada");
+  await openNewArticle(page);
+  await page.getByRole("textbox", { name: "Title" }).fill("Hello Oxleaf");
+  await expect(page.getByText("/news/hello-oxleaf", { exact: true }).first()).toBeVisible();
+  const slug = page.getByRole("textbox", { name: "Slug" });
+  await expect(slug).toBeHidden();
+
+  const edit = page.getByRole("button", { name: "Edit slug" });
+  await edit.click();
+  await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+  await expect(slug).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: /^Slug: Another item at this level/ }).click();
+  await expect(slug).toBeFocused();
+  await expect(slug).toHaveAccessibleDescription(
+    "Another item at this level already uses this URL.",
+  );
+});

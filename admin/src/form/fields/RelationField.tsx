@@ -1,8 +1,9 @@
-import { FileText, FileX } from "lucide-react";
+import { FileX, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { mayInPanel } from "../../app/access";
 import { addPlace } from "../../app/addPlace";
 import { useAdminRouter } from "../../app/adminRouter";
+import { typeIcon } from "../../app/navIcons";
 import { contentTypeOf, panelSections, siteOf, type SchemaDescription } from "../../data/schema";
 import { useSession, type SessionData } from "../../data/session";
 import { pickLabel, t, useLanguage } from "../../i18n";
@@ -118,6 +119,11 @@ export function RelationField(props: FieldProps) {
     ]);
   };
 
+  /** The icon of an item's type; before it is chosen or loaded that of the first type the field takes. */
+  const iconOf = (id: string | undefined): LucideIcon => {
+    const summary = id === undefined ? undefined : summaryOf(id);
+    return summary === null ? FileX : typeIcon(form.schema, summary?.content_type ?? to[0]);
+  };
   const summaryOf = (id: string): LeafSummary | null | undefined => form.refs.leaves.get(id);
 
   const picker = (
@@ -154,7 +160,7 @@ export function RelationField(props: FieldProps) {
       <>
         <ReferenceBox
           id={props.id}
-          icon={id !== undefined && summaryOf(id) === null ? FileX : FileText}
+          icon={iconOf(id)}
           title={id === undefined ? null : leafTitle(id, summaryOf(id))}
           placeholder={t("relation.choose", { label: targetLabel })}
           disabled={!editable}
@@ -199,7 +205,7 @@ export function RelationField(props: FieldProps) {
         {(id) => (
           <>
             <span className="inline-flex shrink-0 text-muted max-md:hidden [&>svg]:size-[17px]">
-              <Icon icon={summaryOf(id) === null ? FileX : FileText} name="reference" />
+              <Icon icon={iconOf(id)} name="reference" />
             </span>
             <LeafRow id={id} summary={summaryOf(id)} schema={form.schema} site={form.site} />
           </>

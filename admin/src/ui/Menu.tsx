@@ -32,7 +32,7 @@ const TRIGGER =
 const POPUP =
   "min-w-56 border border-border-default bg-surface-raised p-[5px] text-text shadow-overlay outline-none";
 const ITEM =
-  "flex min-h-control cursor-default items-center justify-between gap-3 rounded-sm px-[11px] py-1.5 text-base outline-none data-disabled:text-muted data-highlighted:bg-surface-sunken max-md:text-md";
+  "flex min-h-control items-center justify-between gap-3 rounded-sm px-[11px] py-1.5 text-base outline-none data-disabled:text-muted data-highlighted:bg-surface-sunken max-md:text-md";
 
 /** On a phone a menu is a sheet at the bottom of the screen; its shadow dims the rest. */
 export const SHEET_POSITION =

@@ -7,10 +7,10 @@ function brandFile(name: string): Buffer {
   return readFileSync(fileURLToPath(new URL(`../../docs/brand/${name}`, import.meta.url)));
 }
 
-test("AC-ATHEME-10 the sign-in mark follows the colour scheme", async ({ browser, baseURL }) => {
+test("AC-ATHEME-10 the sign-in logo follows the colour scheme", async ({ browser, baseURL }) => {
   for (const [scheme, shown, file] of [
-    ["light", "mark-light", "oxleaf-mark-small.svg"],
-    ["dark", "mark-dark", "oxleaf-mark-small-inverse.svg"],
+    ["light", "logo-light", "oxleaf-header.svg"],
+    ["dark", "logo-dark", "oxleaf-header-dark.svg"],
   ] as const) {
     const context = await browser.newContext({ baseURL: baseURL ?? "", colorScheme: scheme });
     try {
@@ -40,7 +40,7 @@ test("AC-ATHEME-10 the sign-in mark follows the colour scheme", async ({ browser
       await expect(logo).toHaveAttribute("data-brand", shown);
       await expect(logo).toHaveAttribute("alt", "");
       const box = await logo.boundingBox();
-      expect(box?.height, scheme).toBe(40);
+      expect(box?.height, scheme).toBe(24);
       const src = new URL((await logo.getAttribute("src")) ?? "", page.url()).pathname;
       await expect.poll(() => responses.has(src)).toBe(true);
       expect(responses.get(src)?.equals(brandFile(file)), `${src} is ${file}`).toBe(true);

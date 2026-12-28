@@ -67,7 +67,7 @@ function dated(date: string | null, status: Status = "scheduled") {
   return seen;
 }
 
-test("AC-LIST-19 a scheduled badge shows its date and keeps the word and the full date", () => {
+test("AC-ATHEME-12 a scheduled badge shows its date and keeps the word and the full date", () => {
   vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z"), toFake: ["Date"] });
   const now = dated("2026-12-28T12:00:00");
   expect(now.shown).toBe("28 Dec, 12:00");

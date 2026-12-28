@@ -110,7 +110,7 @@ export function MultiSelect({
                 <Select.Item
                   key={option.value}
                   value={option.value}
-                  className="grid min-h-control cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
+                  className="grid min-h-control grid-cols-[1rem_1fr] items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
                 >
                   <Select.ItemIndicator>
                     <Icon icon={Check} name="check" />

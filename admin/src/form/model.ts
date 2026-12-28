@@ -9,6 +9,7 @@ import { AdminError, fieldProblems } from "../data/errors";
 import { contentTypeOf, type SchemaDescription } from "../data/schema";
 import { extractReferences } from "../preview/refs";
 import { equal } from "../lib/equal";
+import { afterPress } from "../lib/press";
 import { BACKUP_INTERVAL_MS } from "../lib/timing";
 import type { BackupKey, BackupRecord, BackupStore } from "./backup";
 import { newUid } from "./blocks/ops";
@@ -804,7 +805,9 @@ export function createLeafForm(options: LeafFormOptions): LeafForm {
     blur(path) {
       const key = formatFieldPath(path);
       if (state.blurred.has(key)) return;
-      update({ blurred: new Set([...state.blurred, key]) });
+      afterPress(() => {
+        update({ blurred: new Set([...state.blurred, key]) });
+      });
     },
     check() {
       flushAll();

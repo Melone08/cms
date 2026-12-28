@@ -181,14 +181,15 @@ export function Header({ onMenu, menuButton }: HeaderProps) {
   const language = useLanguage();
   const overlays = useOverlays();
   const phone = !useMediaQuery(RAIL);
-  const crumbs = crumbsFor(screen, schema, place, language, useContext(DescriptionContext));
+  const description = useContext(DescriptionContext);
+  const crumbs = crumbsFor(screen, schema, place, language, description);
   const back = phone
     ? crumbs
         .slice(0, -1)
         .filter((crumb) => crumb.to !== undefined)
         .at(-1)
     : undefined;
-  const icon = screenIcon(screen, schema, place);
+  const icon = screenIcon(screen, schema, place, description.resources);
   const hint = shortcutText(["mod", "k"], {
     ctrl: t("shortcuts.key.ctrl"),
     alt: t("shortcuts.key.alt"),

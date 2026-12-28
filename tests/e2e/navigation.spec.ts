@@ -77,7 +77,12 @@ test("AC-NAV-06 switching to a site of another group opens its first panel and i
   const names = await links.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute("aria-label") ?? element.textContent?.trim()),
   );
-  expect(names.slice(0, names.indexOf("Assets"))).toEqual(["Pages", "News", "Settings"]);
+  expect(names.slice(0, names.indexOf("Assets"))).toEqual([
+    "View site",
+    "Pages",
+    "News",
+    "Settings",
+  ]);
 });
 
 test("AC-NAV-07 the site switcher lists only the sites the user may access", async ({ page }) => {
@@ -140,8 +145,8 @@ test("AC-NAV-11 a leaf's breadcrumbs lead from its tree panel through its ancest
   await expect(heading(page)).toHaveText("Team");
 
   const nav = breadcrumbs(page);
-  await expect(nav.getByRole("listitem")).toHaveText(["Pages", "Home", "About us", "Team"]);
-  for (const name of ["Pages", "Home", "About us"]) {
+  await expect(nav.getByRole("listitem")).toHaveText(["Pages", "About us", "Team"]);
+  for (const name of ["Pages", "About us"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Team", exact: true })).toHaveCount(0);
@@ -300,6 +305,7 @@ test("AC-NAV-02 an administrator's sidebar lists the panels and every management
 
   const links = sidebar(page).getByRole("link");
   await expect(links).toHaveText([
+    "View site",
     "Pages",
     "News",
     "Categories",
@@ -334,6 +340,7 @@ test("AC-NAV-03 an editor's sidebar has no Trash, Users or Audit log", async ({ 
   await expect(heading(page)).toHaveText("Pages");
 
   await expect(sidebar(page).getByRole("link")).toHaveText([
+    "View site",
     "Pages",
     "News",
     "Categories",

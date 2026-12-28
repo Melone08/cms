@@ -10,17 +10,19 @@ import { LAYER_BACKDROP, useModalLayer } from "./modalLayer";
 /**
  * The Details of an editor. As a `column` it stands at the right of the form, from the action bar
  * to the bottom of the screen. Otherwise it lies over the screen while `open`: from the right edge,
- * and on a phone across the whole screen. Its content is mounted once, so a slug that is being
- * typed survives a change of the layout.
+ * and on a phone across the whole screen, unless it is short enough to stand `below` the form there.
+ * Its content is mounted once, so a slug that is being typed survives a change of the layout.
  */
 export function DetailsPanel({
   column,
+  below = false,
   open,
   onClose,
   fallbackFocus,
   children,
 }: {
   column: boolean;
+  below?: boolean;
   open: boolean;
   onClose: () => void;
   /** Gets the focus back when the control that opened it is gone. */
@@ -29,7 +31,7 @@ export function DetailsPanel({
 }) {
   const ref = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const over = !column && open;
+  const over = !column && !below && open;
   useModalLayer(ref, over, { onClose, initialFocus: close, fallbackFocus });
   return (
     <>
@@ -52,8 +54,10 @@ export function DetailsPanel({
                 "ml-auto flex w-79 shrink-0 self-stretch border-l border-border-default",
                 UNDER_BAR.minHeight,
               )
-            : "fixed inset-y-0 right-0 z-40 w-89 overflow-y-auto overscroll-contain shadow-modal max-md:w-full",
-          !column && (open ? "flex" : "hidden"),
+            : below
+              ? "flex border-t border-border-default"
+              : "fixed inset-y-0 right-0 z-40 w-89 overflow-y-auto overscroll-contain shadow-modal max-md:w-full",
+          !column && !below && (open ? "flex" : "hidden"),
         )}
       >
         {over ? (

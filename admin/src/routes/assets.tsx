@@ -57,7 +57,6 @@ import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { Button, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
-import { AssetsEmptyDrawing } from "../ui/drawings/AssetsEmptyDrawing";
 import { NoMatches } from "../app/NoMatches";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
@@ -907,7 +906,7 @@ export default function View({ props }: ViewProps) {
 
           {empty ? (
             <EmptyState
-              drawing={<AssetsEmptyDrawing />}
+              motion="folder"
               heading={t("assets.empty")}
               text={
                 !mayUpload

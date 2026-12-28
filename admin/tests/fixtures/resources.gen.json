@@ -619,6 +619,7 @@
       },
       "fault": "users.load",
       "handle": "users",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.users"
@@ -941,6 +942,7 @@
       },
       "fault": null,
       "handle": "roles",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.roles"
@@ -1051,6 +1053,7 @@
       "detail": null,
       "fault": "tokens.load",
       "handle": "tokens",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.tokens"
@@ -1471,6 +1474,7 @@
       "detail": null,
       "fault": "audit.load",
       "handle": "audit",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.audit"
@@ -1912,6 +1916,7 @@
       "detail": null,
       "fault": "redirects.load",
       "handle": "redirects",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.redirects"
@@ -2334,6 +2339,7 @@
       "detail": null,
       "fault": "trash.load",
       "handle": "trash",
+      "icon": null,
       "index": {
         "caption": {
           "key": "trash.caption"
@@ -2625,13 +2631,13 @@
               "conflict:slug_taken": {
                 "args": {
                   "item": {
-                    "data": "error.details.item"
+                    "row": "label"
                   },
                   "path": {
-                    "data": "error.details.path"
+                    "data": "error.clash.path"
                   },
                   "site": {
-                    "data": "error.details.site"
+                    "data": "error.clash.site"
                   }
                 },
                 "key": "trash.restoreConflict"

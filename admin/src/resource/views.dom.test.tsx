@@ -1003,7 +1003,7 @@ test("AC-AVIEW-27 the error map, then the admin's error toasts", async () => {
   const errors = [
     new AdminError("conflict", 409, "conflict", {
       reason: "slug_taken",
-      details: { item: "Old promo", path: "/news/old-promo", site: "English" },
+      details: { clashes: [{ site: "demo-en", slug: "old-promo", path: "/news/old-promo" }] },
     }),
     new AdminError("permission_denied", 403, "denied"),
     new AdminError("internal", 500, "internal"),
@@ -1024,9 +1024,9 @@ test("AC-AVIEW-27 the error map, then the admin's error toasts", async () => {
               "conflict:slug_taken": {
                 text: "{item} can't be restored: another item at this level now uses {path} on {site}.",
                 args: {
-                  item: { data: "error.details.item" },
-                  path: { data: "error.details.path" },
-                  site: { data: "error.details.site" },
+                  item: { row: "label" },
+                  path: { data: "error.clash.path" },
+                  site: { data: "error.clash.site" },
                 },
               },
             },
@@ -1965,7 +1965,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
   await waitFor(() => {
     expect(bodyRows().map((row) => row.dataset["key"])).toEqual(["t1", "t2"]);
   });
-  expect(screen.queryByText("The trash is empty.", { selector: "h2" })).toBeNull();
+  expect(screen.queryByText("The trash is empty", { selector: "h2" })).toBeNull();
   expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
   expect(requests.at(-1)?.query).toEqual({ kind: "leaf", page: "1" });
   expect(new URLSearchParams(app.router.history.location.search).get("kind")).toBe("leaf");
@@ -1991,7 +1991,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
     expect(requests.at(-1)?.query).toEqual({});
   });
   await user.click(restoreButton("T2"));
-  expect(await screen.findByText("The trash is empty.", { selector: "h2" })).toBeTruthy();
+  expect(await screen.findByText("The trash is empty", { selector: "h2" })).toBeTruthy();
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });

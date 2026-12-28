@@ -341,6 +341,7 @@ function CompareView({
   language,
   sides,
   onlyChanged,
+  only,
 }: {
   from: SideDoc | null;
   to: SideDoc | null;
@@ -350,6 +351,8 @@ function CompareView({
   language: Language;
   sides: Sides;
   onlyChanged: boolean;
+  /** There is no other revision. */
+  only: boolean;
 }) {
   const [compare, setCompare] = useState<{ run: Compare } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -367,7 +370,7 @@ function CompareView({
     };
   }, []);
   if (from === null || from.fields === null || from.fields === undefined) {
-    return <p className="text-base text-muted">{t("revisions.only")}</p>;
+    return <p className="text-base text-muted">{t(only ? "revisions.only" : "revisions.first")}</p>;
   }
   if (failed) return <InlineError>{t("error.load")}</InlineError>;
   if (compare === null || to === null) return <div aria-busy="true" />;
@@ -689,6 +692,7 @@ export default function View({ props }: ViewProps) {
             language={language}
             sides={{ from: labelOf(fromValue), to: labelOf(toValue) }}
             onlyChanged={onlyChanged}
+            only={revisions.length === 1}
           />
         </div>
       </div>

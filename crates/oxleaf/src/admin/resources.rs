@@ -618,9 +618,9 @@ fn trash() -> Resource {
                         .error(
                             "conflict:slug_taken",
                             key("trash.restoreConflict")
-                                .arg("item", detail("error.details.item"))
-                                .arg("path", detail("error.details.path"))
-                                .arg("site", detail("error.details.site")),
+                                .arg("item", Ref::Row("label"))
+                                .arg("path", detail("error.clash.path"))
+                                .arg("site", detail("error.clash.site")),
                         ),
                 )
                 .empty(key("trash.isEmpty"))

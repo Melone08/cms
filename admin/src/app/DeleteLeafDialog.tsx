@@ -167,6 +167,7 @@ export function DeleteLeafDialog({
                     place: `${row.leaf}-${row.site}`,
                     to: `/admin/sites/${row.site}/leaves/${row.leaf}`,
                     title: row.title === "" ? t("common.untitled") : row.title,
+                    contentType: row.content_type,
                     detail: `${siteName(row.site)} · ${usageLabel(schema, row.content_type, path.schema_path, language)}`,
                   })),
                 )}

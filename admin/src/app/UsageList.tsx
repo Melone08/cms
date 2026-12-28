@@ -1,12 +1,13 @@
 // The "Used in" list of the asset detail and of the "can't be deleted" dialogs (UX 5.7, 5.18): links
 // to the places that use an item, the first 20, then "and {count} more" for the rest of the list.
 
-import { ArrowUpRight, FileText } from "lucide-react";
-import type { SchemaDescription } from "../data/schema";
+import { ArrowUpRight } from "lucide-react";
+import { useSchema, type SchemaDescription } from "../data/schema";
 import { schemaPathLabels } from "../form/validation/labels";
 import { t, type Language } from "../i18n";
 import { Icon } from "../ui/Icon";
 import { Link } from "../ui/Link";
+import { typeIcon } from "./navIcons";
 
 /** How many places a "Used in" list links to; the rest is counted (owner decision 2026-12-11). */
 export const USAGE_LIST_LIMIT = 20;
@@ -20,6 +21,8 @@ export interface UsageEntry {
   to: string;
   title: string;
   detail: string;
+  /** The content type of the item that uses it. */
+  contentType: string;
   /** The place the link is in when a place has a link per field; the key when it is left out. */
   place?: string;
 }
@@ -45,6 +48,7 @@ export function usageLabel(
  * minus the places the links cover. Without it, {count} is the entries beyond the first 20.
  */
 export function UsageList({ entries, total }: { entries: readonly UsageEntry[]; total?: number }) {
+  const schema = useSchema();
   const shown = entries.slice(0, USAGE_LIST_LIMIT);
   const more =
     total === undefined
@@ -61,7 +65,7 @@ export function UsageList({ entries, total }: { entries: readonly UsageEntry[]; 
               className="group flex items-center gap-3 py-2.5 no-underline! hover:bg-surface-subtle [&>svg]:shrink-0"
             >
               <span className="shrink-0 text-muted">
-                <Icon icon={FileText} name="file-text" />
+                <Icon icon={typeIcon(schema, entry.contentType)} name="reference" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="text-base font-medium text-text group-hover:underline">

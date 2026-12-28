@@ -1,4 +1,5 @@
 import { Mail } from "lucide-react";
+import { t } from "../../i18n";
 import { Icon } from "../../ui/Icon";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
@@ -17,6 +18,7 @@ export function EmailField(props: FieldProps) {
       <input
         {...control}
         type="email"
+        placeholder={t("field.email.placeholder")}
         value={typeof value === "string" ? value : ""}
         onChange={(event) => {
           setValue(event.target.value === "" ? null : event.target.value);

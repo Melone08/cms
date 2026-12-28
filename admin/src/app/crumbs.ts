@@ -23,13 +23,15 @@ function asBreadcrumb(value: unknown): LeafBreadcrumb {
   };
 }
 
-/** The panel the leaf of the edit screen belongs to. */
+const LEAF_VIEWS = new Set(["leaf.edit", "leaf.create", "leaf.revisions"]);
+
+/** The panel the leaf of an edit, create or history screen belongs to. */
 export function leafPanel(screen: ScreenState): string | null {
-  if (screen.error !== null || screen.view !== "leaf.edit") return null;
+  if (screen.error !== null || !LEAF_VIEWS.has(screen.view ?? "")) return null;
   return asBreadcrumb(screen.props["breadcrumb"]).panel;
 }
 
-/** The crumbs from the panel down to the leaf's parent: the panel, then each ancestor. */
+/** The crumbs above the leaf: its panel, then the leaves between that and the leaf. */
 function leafTrail(
   breadcrumb: LeafBreadcrumb,
   schema: SchemaDescription,
@@ -69,9 +71,14 @@ function folderTrail(folder: string): (Crumb & { path: string })[] {
   });
 }
 
+/** The handle of the extension resource a screen shows: `shop.variants`. */
+export function resourceHandle(screen: ScreenState): string {
+  return `${screen.params["namespace"] ?? ""}.${screen.params["resource"] ?? ""}`;
+}
+
 /** The crumbs of an extension's screen: its resource, then the record or the form below it. */
 function extensionTrail(screen: ScreenState, description: ResourceDescription): Crumb[] {
-  const handle = `${screen.params["namespace"] ?? ""}.${screen.params["resource"] ?? ""}`;
+  const handle = resourceHandle(screen);
   const resource = description.resources.find((entry) => entry.handle === handle);
   if (resource === undefined) return [];
   const label = plain(resource.label);
@@ -134,6 +141,11 @@ export function crumbsFor(
     const leaf = (props["leaf"] ?? {}) as { title?: string; leaf?: string };
     const title = leaf.title === undefined || leaf.title === "" ? t("common.untitled") : leaf.title;
     const trail = leafTrail(asBreadcrumb(props["breadcrumb"]), schema, place, language);
+    const { panel } = asBreadcrumb(props["breadcrumb"]);
+    // A single panel is its leaf: one crumb says both.
+    if (panel !== null && panelOf(schema, place.group.handle, panel)?.kind === "single") {
+      trail.pop();
+    }
     if (screen.view === "leaf.edit") return [...trail, { label: title }];
     return [
       ...trail,
@@ -145,26 +157,9 @@ export function crumbsFor(
     if (schema === null || place === null) return [];
     const handle = props["content_type"];
     const type = contentTypeOf(schema, typeof handle === "string" ? handle : null);
-    const parentProp: unknown = props["parent"];
-    const parent =
-      typeof parentProp === "object" && parentProp !== null
-        ? (parentProp as { leaf?: string; title?: string })
-        : null;
     const trail = leafTrail(asBreadcrumb(props["breadcrumb"]), schema, place, language);
-    const parentCrumb: Crumb[] =
-      parent === null || parent.leaf === undefined
-        ? []
-        : [
-            {
-              label:
-                parent.title === undefined || parent.title === ""
-                  ? t("common.untitled")
-                  : parent.title,
-              to: `/admin/sites/${place.site.handle}/leaves/${parent.leaf}`,
-            },
-          ];
     const label = type === null ? "" : pickLabel(type.label, language);
-    return [...trail, ...parentCrumb, { label: t("leaf.create.title", { type: label }) }];
+    return [...trail, { label: t("leaf.create.title", { type: label }) }];
   }
   if (screen.screen === "assets") {
     const folder = screen.query["folder"] ?? "";

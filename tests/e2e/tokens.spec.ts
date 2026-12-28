@@ -238,7 +238,7 @@ test("AC-TOKEN-06 a revoked token disappears and stops working", async ({ page, 
   await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
 
   await expect(tokenRow(page, "Content agent")).toHaveCount(0);
-  await expect(page.getByText("You have no agent tokens yet.")).toBeVisible();
+  await expect(page.getByText("No agent tokens yet")).toBeVisible();
   const answer = await agent(FIXTURE_AGENT_TOKEN, baseURL ?? "").call("leaf_get", {
     leaf: ids["leaf.helloOxleaf"],
     site: "demo-en",
@@ -311,7 +311,7 @@ test("AC-TOKEN-10 a user without tokens sees the empty state", async ({ page }) 
   await loginAs(page, "eddie");
   await openTokens(page);
 
-  await expect(page.getByText("You have no agent tokens yet.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No agent tokens yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create token" })).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });

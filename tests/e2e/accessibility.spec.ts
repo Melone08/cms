@@ -794,7 +794,7 @@ test(
     await dialog.getByRole("button", { name: "Empty trash" }).click();
     await expect(toast(page, "Trash emptied")).toBeVisible();
     await expect(
-      page.getByRole("main").getByRole("heading", { name: "The trash is empty." }),
+      page.getByRole("main").getByRole("heading", { name: "The trash is empty" }),
     ).toBeVisible();
     await scan(page, "the empty trash");
 
@@ -1001,4 +1001,27 @@ test("AC-A11Y-06 About us with the preview open has the landmarks of the admin",
   await expect(page.getByRole("navigation", { name: "Breadcrumbs", exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Preview", exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Notifications", exact: true })).toHaveCount(1);
+});
+
+test("AC-A11Y-07 an empty state plays its clip once, and shows the poster with reduced motion", async ({
+  page,
+}) => {
+  const files: string[] = [];
+  page.on("request", (request) => {
+    const name = /articles-[^/]+\.(mp4|webp)$/.exec(request.url());
+    if (name !== null) files.push(name[1] ?? "");
+  });
+  await loginAs(page, "ada");
+  await page.goto("/admin/sites/brand-b-en/panels/news");
+  await expect(page.getByRole("heading", { name: "No articles yet" })).toBeVisible();
+  const clip = page.locator("[data-motion=articles]");
+  await expect(clip).toHaveCSS("width", "196px");
+  // Playwright's Chromium cannot decode H.264: there the poster takes the place of the video.
+  expect(new Set(files)).toEqual(new Set(["mp4", "webp"]));
+
+  files.length = 0;
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.locator("img[data-motion=articles]")).toHaveAttribute("alt", "");
+  expect(new Set(files)).toEqual(new Set(["webp"]));
 });

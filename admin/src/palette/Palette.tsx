@@ -40,7 +40,7 @@ import { useAdminRouter } from "../app/adminRouter";
 import { AssetThumb } from "../app/AssetThumb";
 import type { OverlayProps } from "../app/Chrome";
 import { useCurrentSite } from "../app/currentSite";
-import { PANEL_ICONS, SCREEN_ICONS } from "../app/navIcons";
+import { panelIcon, SCREEN_ICONS, typeIcon } from "../app/navIcons";
 import { useSwitchSite } from "../app/Sidebar";
 import { useSignOut } from "../app/UserMenu";
 import { useData } from "../data/context";
@@ -421,7 +421,7 @@ function PaletteBody({
           label: pickLabel(panel.label, language),
           site: scope === "all" ? where.site.name : null,
           href: `/admin/sites/${handle}/panels/${panel.handle}`,
-          icon: PANEL_ICONS[panel.kind],
+          icon: panelIcon(schema, panel),
         });
       }
       if (hasSiteCapability(session, handle, "redirects.view")) {
@@ -718,9 +718,10 @@ function PaletteBody({
 }
 
 /** The icon of an option: by its kind, and for an action by what it does. */
-function iconOf(option: PaletteOption): LucideIcon {
+function iconOf(option: PaletteOption, schema: SchemaDescription | null): LucideIcon {
   if (option.kind === "panel") return option.icon;
-  if (option.kind !== "action") return FileText;
+  if (option.kind === "leaf") return typeIcon(schema, option.hit.content_type);
+  if (option.kind === "asset") return FileText;
   const action = option.id.slice("action:".length);
   if (action.startsWith("add-")) return Plus;
   if (action.startsWith("switch-")) return ArrowRightLeft;
@@ -804,7 +805,7 @@ function Option({
       }}
       onClick={onChoose}
       className={clsx(
-        "flex shrink-0 cursor-default items-center gap-2.75 border-l-2 border-transparent px-4 text-base text-text aria-selected:border-accent aria-selected:bg-bg",
+        "flex shrink-0 items-center gap-2.75 border-l-2 border-transparent px-4 text-base text-text aria-selected:border-accent aria-selected:bg-bg",
         detail === null ? "h-10.5 max-md:h-12" : "h-14.25",
       )}
     >
@@ -817,7 +818,7 @@ function Option({
         />
       ) : (
         <span className={clsx("shrink-0", active ? "text-accent" : "text-muted")}>
-          <Icon icon={iconOf(option)} name={option.kind} />
+          <Icon icon={iconOf(option, schema)} name={option.kind} />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">

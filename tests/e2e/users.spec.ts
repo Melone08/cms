@@ -276,7 +276,7 @@ test("AC-USER-10 the last administrator keeps her role", async ({ page }) => {
   expect(chosen.sort()).toEqual(["All sites in Brand B", "All sites in Oxleaf Demo"]);
 });
 
-test("unsaved role assignments survive a look at another tab", async ({ page }) => {
+test("AC-USER-14 unsaved role assignments survive a look at another tab", async ({ page }) => {
   await loginAs(page, "ada");
   await openDetail(page, "eddie", "Eddie Editor");
   await page.getByRole("tab", { name: "Roles" }).click();

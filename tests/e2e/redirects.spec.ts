@@ -166,7 +166,7 @@ test("AC-REDIR-08 a site without redirects shows its empty state", async ({ page
   await loginAs(page, "ada");
   await openRedirects(page, "/admin/sites/demo-nl/redirects");
 
-  await expect(page.getByText("No redirects on Nederlands yet.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No redirects on Nederlands yet", { exact: true })).toBeVisible();
   await expect(table(page)).toHaveCount(0);
 });
 

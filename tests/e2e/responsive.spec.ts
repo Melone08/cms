@@ -174,10 +174,8 @@ test.describe("the navigation on a tablet", () => {
   });
 });
 
-for (const width of [1440, 900]) {
-  test(`AC-RESP-06 the sidebar's button keeps its place and the focus at ${String(width)} px`, async ({
-    page,
-  }) => {
+test("AC-RESP-06 the sidebar's button keeps its place and the focus", async ({ page }) => {
+  for (const width of [1440, 900]) {
     await page.setViewportSize({ width, height: 800 });
     await loginAs(page, "ada");
     await page.goto(NEWS);
@@ -197,8 +195,8 @@ for (const width of [1440, 900]) {
     await page.mouse.click(place.x, place.y);
     await expect(button).toHaveAttribute("aria-expanded", String(expanded));
     await expect(button).toBeFocused();
-  });
-}
+  }
+});
 
 test.describe("the navigation on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -310,10 +308,8 @@ test.describe("the editor on a phone", () => {
     await expect(pane).toHaveCount(0);
   });
 
-  for (const width of [360, 320]) {
-    test(`AC-RESP-10 at ${String(width)} px Preview and Details are in More actions`, async ({
-      page,
-    }) => {
+  test("AC-RESP-10 on a narrow phone Preview and Details are in More actions", async ({ page }) => {
+    for (const width of [360, 320]) {
       await page.setViewportSize({ width, height: 792 });
       await loginAs(page, "ada");
       await page.goto(HELLO);
@@ -339,13 +335,11 @@ test.describe("the editor on a phone", () => {
         await expect(more).toBeFocused();
       }
       await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Hello again");
-    });
-  }
+    }
+  });
 
-  for (const width of [390, 320]) {
-    test(`AC-RESP-14 at ${String(width)} px the fields and their pickers fit a phone`, async ({
-      page,
-    }) => {
+  test("AC-RESP-14 the fields and their pickers fit a phone", async ({ page }) => {
+    for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       await loginAs(page, "ada");
       await page.goto(HELLO);
@@ -403,8 +397,8 @@ test.describe("the editor on a phone", () => {
       await expect(cta.getByRole("button", { name: "Edit link" })).toBeFocused();
       await expect(cta).toContainText("https://example.com/a/rather/long/path");
       await fits();
-    });
-  }
+    }
+  });
 
   test("AC-RESP-12 a reader keeps Preview and Details, and has no Save", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 792 });

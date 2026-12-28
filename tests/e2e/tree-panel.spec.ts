@@ -112,15 +112,21 @@ test("AC-TREE-05 Enter opens the focused item's edit screen", async ({ page }) =
 /**
  * The row of the item named `title` shows its status as text on screen, and the item, named by the
  * title alone, has the type and status as its description. The two are checked apart, so a visually
- * hidden copy (1 px, clipped) of the status cannot stand in for the visible one.
+ * hidden copy (1 px, clipped) of the status cannot stand in for the visible one. A scheduled item
+ * shows its date, and says the status in its description.
  */
-async function expectStatus(page: Page, title: string, status: string): Promise<void> {
+async function expectStatus(
+  page: Page,
+  title: string,
+  status: string,
+  description = status,
+): Promise<void> {
   const row = item(page, title);
   const shown = row.getByText(status, { exact: true });
   await expect(shown).toBeVisible();
   expect((await shown.boundingBox())?.width ?? 0, `${title}: ${status}`).toBeGreaterThan(1);
   await expect(row).toHaveAccessibleName(title);
-  await expect(row).toHaveAccessibleDescription(`Page ${status}`);
+  await expect(row).toHaveAccessibleDescription(`Page ${description}`);
 }
 
 test("AC-TREE-06 rows show the status per site and the title of the current site", async ({
@@ -129,7 +135,7 @@ test("AC-TREE-06 rows show the status per site and the title of the current site
   await loginAs(page, "ada");
   await openPages(page);
   await expectStatus(page, "Contact", "Draft");
-  await expectStatus(page, "Spring campaign", "Scheduled");
+  await expectStatus(page, "Spring campaign", "8 Dec, 10:00", "Scheduled · 8 Dec 2026, 10:00");
   await expectStatus(page, "Services", "Changed");
 
   await openPages(page, "/admin/sites/demo-nl/panels/pages");
@@ -264,15 +270,15 @@ test("AC-TREE-14 End and Home move focus with one item in the tab order", async 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  for (const width of [320, 390]) {
-    test(`AC-TREE-15 the rows fit ${String(width)} px and the menu holds what they leave out`, async ({
-      page,
-    }) => {
+  test("AC-TREE-15 the rows fit a phone and the menu holds what they leave out", async ({
+    page,
+  }) => {
+    for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await loginAs(page, "ada");
       await openPages(page);
 
-      await expectStatus(page, "Spring campaign", "Scheduled");
+      await expectStatus(page, "Spring campaign", "8 Dec, 10:00", "Scheduled · 8 Dec 2026, 10:00");
       expect((await item(page, "News").boundingBox())?.height).toBeGreaterThanOrEqual(68);
       await expect(item(page, "News").getByRole("link")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -292,6 +298,10 @@ test.describe("on a phone", () => {
       await expectNoSeriousA11yViolations(page);
       await menu.getByRole("menuitem", { name: "Open in News" }).click();
       await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/panels\/news$/);
-    });
-  }
+      // The tree remembers what is open: the next width starts with it closed again.
+      await page.evaluate(() => {
+        window.localStorage.clear();
+      });
+    }
+  });
 });

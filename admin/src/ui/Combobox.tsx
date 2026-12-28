@@ -133,7 +133,7 @@ export function Combobox({
                 <Base.Item
                   key={item.value}
                   value={item}
-                  className="flex min-h-control cursor-default items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
+                  className="flex min-h-control items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
                 >
                   <span>{item.label}</span>
                   {item.detail === undefined ? null : (

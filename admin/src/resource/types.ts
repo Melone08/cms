@@ -206,6 +206,8 @@ export interface ResourceJson {
   scope: "install" | "site";
   label: TextJson;
   singular: TextJson;
+  /** The name of its icon. */
+  icon?: string | null;
   paths: { index: string; create: string | null; detail: string | null };
   screens: { index: string; create: string | null; detail: string | null };
   needs: readonly string[];

@@ -28,6 +28,7 @@ import { mayInPanel } from "../app/access";
 import { useAdminRouter } from "../app/adminRouter";
 import { useCurrentSite } from "../app/currentSite";
 import { DeleteLeafDialog } from "../app/DeleteLeafDialog";
+import { typeIcon } from "../app/navIcons";
 import { MoveDialog, type MoveStart, type Position, type TreeLeaf } from "../app/MoveDialog";
 import { searchOf } from "../app/panelQuery";
 import { MORE, appendPage, nextPage, remaining, type Level as TreeLevel } from "../app/treeLevels";
@@ -41,7 +42,6 @@ import { pickLabel, t, useLanguage } from "../i18n";
 import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { Button, buttonClass } from "../ui/Button";
-import { ListEmptyDrawing } from "../ui/drawings/ListEmptyDrawing";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
@@ -90,6 +90,7 @@ function IndentGuides({ level }: { level: number }) {
 /** One row of `tree_list`. */
 interface TreeRow extends TreeLeaf {
   status: Status;
+  publish_at: string | null;
   has_children: boolean;
   matched?: boolean | null;
 }
@@ -799,7 +800,10 @@ export default function View({ props }: ViewProps) {
             home ? "text-accent" : "text-muted",
           )}
         >
-          <Icon icon={home ? House : FileText} name={home ? "house" : "file-text"} />
+          <Icon
+            icon={home ? House : typeIcon(schema, row.content_type)}
+            name={home ? "house" : "page"}
+          />
         </span>
         <span
           id={`tree-title-${row.leaf}`}
@@ -834,7 +838,11 @@ export default function View({ props }: ViewProps) {
           {typeLabel(row.content_type)}
         </span>
         <span className={clsx(STATUS_COLUMN, "max-md:w-auto")}>
-          <StatusBadge status={row.status} textId={`tree-status-${row.leaf}`} />
+          <StatusBadge
+            status={row.status}
+            scheduledFor={row.publish_at}
+            textId={`tree-status-${row.leaf}`}
+          />
         </span>
         <span className={MENU_COLUMN}>
           <Menu
@@ -933,7 +941,7 @@ export default function View({ props }: ViewProps) {
       {emptySubtree ? (
         <EmptyState
           fill="part"
-          drawing={<ListEmptyDrawing />}
+          motion="articles"
           heading={t("list.empty", { plural: firstPlural })}
         >
           {addControl}

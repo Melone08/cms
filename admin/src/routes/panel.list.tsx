@@ -1,4 +1,3 @@
-import { ListEmptyDrawing } from "../ui/drawings/ListEmptyDrawing";
 import { EmptyState } from "../ui/EmptyState";
 import { NoMatches } from "../app/NoMatches";
 import { ActionBar, ScreenToolbar } from "../app/ActionBar";
@@ -163,6 +162,9 @@ function sortKind(column: string, type: ContentTypeDescription | null): SortKind
   if (field === null || field.type === "text" || field.type === "email") return "text";
   return field.type === "date-time" ? "date" : "other";
 }
+
+/** How many columns a list shows from 768 to 1023 px; from 1024 px it shows them all. */
+const TABLET_COLUMNS = 4;
 
 /**
  * The cells of a row on a phone: the checkbox, then the title above the status and the first other
@@ -406,7 +408,10 @@ export default function View({ props }: ViewProps) {
           label: row.title === "" ? t("common.untitled") : row.title,
         }));
       } else {
-        allLabel = t("list.filterAllOptions");
+        // A phone shows the field's label above the select.
+        allLabel = phone
+          ? t("list.filterAllOptions")
+          : t("list.filterAllOf", { label: pickLabel(field.label, language) });
         options = ((field.options["options"] as readonly OptionDef[] | undefined) ?? []).map(
           (option) => ({ value: option.value, label: pickLabel(option.label, language) }),
         );
@@ -440,6 +445,9 @@ export default function View({ props }: ViewProps) {
   ];
   // What a phone shows beside the status: the panel's first other column.
   const second = columns.find((column) => column !== "title" && column !== "status");
+  // A tablet has room for the first four columns.
+  const narrow = (column: string) =>
+    columns.indexOf(column) < TABLET_COLUMNS ? undefined : "max-lg:hidden";
   const siteName = place?.site.name ?? site;
   const groupName = place?.group.name ?? "";
 
@@ -458,7 +466,7 @@ export default function View({ props }: ViewProps) {
 
       {empty ? (
         <EmptyState
-          drawing={<ListEmptyDrawing />}
+          motion="articles"
           heading={t("list.empty", { plural: pluralLabel })}
           text={mayCreate ? t("list.emptyText", { type: typeLabel, site: siteName }) : null}
         >
@@ -560,11 +568,20 @@ export default function View({ props }: ViewProps) {
                     </Th>
                     {columns.map((column) => {
                       const label = header(column);
-                      if (!isSortable(column, type)) return <Th key={column}>{label}</Th>;
+                      // The title keeps room to be read beside many columns.
+                      const width = column === "title" ? "min-w-48" : narrow(column);
+                      if (!isSortable(column, type)) {
+                        return (
+                          <Th key={column} className={width}>
+                            {label}
+                          </Th>
+                        );
+                      }
                       const active = sortKey === column;
                       return (
                         <SortHeader
                           key={column}
+                          className={width}
                           label={label}
                           direction={active ? (descending ? "descending" : "ascending") : null}
                           onSort={() => {
@@ -636,7 +653,10 @@ export default function View({ props }: ViewProps) {
                                 key={column}
                                 role="cell"
                                 // On a phone the badge and the line below it are cells of the grid.
-                                className="max-md:contents"
+                                className={clsx(
+                                  "max-md:contents",
+                                  narrow(column) && "md:max-lg:hidden",
+                                )}
                               >
                                 <span className="flex max-md:col-start-2 max-md:row-start-2 max-md:pr-2">
                                   <StatusBadge status={row.status} scheduledFor={row.publish_at} />
@@ -657,6 +677,7 @@ export default function View({ props }: ViewProps) {
                               role="cell"
                               className={clsx(
                                 "text-body",
+                                narrow(column),
                                 column === second
                                   ? [
                                       PHONE_CELL,

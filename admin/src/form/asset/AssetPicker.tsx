@@ -393,7 +393,7 @@ function PickerBody({
                 onFocus={() => {
                   setActive(index);
                 }}
-                className="relative -m-1.5 flex min-w-0 cursor-default flex-col border-2 border-transparent p-1 aria-selected:border-accent"
+                className="relative -m-1.5 flex min-w-0 flex-col border-2 border-transparent p-1 aria-selected:border-accent"
               >
                 {/* The option is named by the filename and the line below it. */}
                 <span aria-hidden="true" className="flex">

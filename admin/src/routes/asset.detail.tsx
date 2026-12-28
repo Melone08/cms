@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Link2, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, ExternalLink, Link2, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hasCapability } from "../app/access";
 import { EditorBar } from "../app/ActionBar";
@@ -71,6 +71,7 @@ function UsageLinks({ usages: { items, total } }: { usages: Usages }) {
           key: `${item.leaf}-${item.site}`,
           to: `/admin/sites/${item.site}/leaves/${item.leaf}`,
           title,
+          contentType: item.content_type,
           detail: `${siteName(item.site)} · ${labels.join(", ")}`,
         };
       })}
@@ -394,14 +395,25 @@ function Detail({
               }}
             />
           ) : (
-            <AssetThumb
-              url={asset.thumbnail_url}
-              alt={asset.filename}
-              kind={asset.kind}
-              badge={fileTypeName(asset.file_type)}
-              large
-              className="h-104 w-full object-contain max-md:h-58"
-            />
+            <div className="flex flex-col items-center gap-4">
+              <AssetThumb
+                url={asset.thumbnail_url}
+                alt={asset.filename}
+                kind={asset.kind}
+                badge={fileTypeName(asset.file_type)}
+                large
+                className="h-104 w-full object-contain max-md:h-58"
+              />
+              <a
+                href={asset.url}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClass("secondary")}
+              >
+                {t("asset.openFile")}
+                <Icon icon={ExternalLink} name="external-link" />
+              </a>
+            </div>
           )}
         </div>
 

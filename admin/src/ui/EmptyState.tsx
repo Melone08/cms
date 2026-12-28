@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { Motion, type MotionName } from "./Motion";
 
 /** The type of the heading of an empty or error state. */
 export const EMPTY_HEADING =
@@ -21,12 +22,12 @@ const HEIGHTS = {
 } as const;
 
 /**
- * An empty or error state: the drawing or the icon, the heading, what it means and what to do, in
+ * An empty or error state: the clip or the icon, the heading, what it means and what to do, in
  * the middle of the place it fills (admin-visual.md 8.2). `heading` is a text, shown as an `h2`, or
  * the screen's own heading in the type of `EMPTY_HEADING`.
  */
 export function EmptyState({
-  drawing,
+  motion,
   icon,
   tone = "muted",
   heading,
@@ -35,7 +36,7 @@ export function EmptyState({
   fill = "bar",
   children,
 }: {
-  drawing?: ReactNode;
+  motion?: MotionName | undefined;
   icon?: LucideIcon;
   tone?: "muted" | "danger";
   heading: ReactNode;
@@ -55,8 +56,8 @@ export function EmptyState({
         HEIGHTS[fill],
       )}
     >
-      {drawing}
-      {icon === undefined ? null : (
+      {motion === undefined ? null : <Motion name={motion} />}
+      {icon === undefined || motion !== undefined ? null : (
         <span
           className={clsx(
             "flex size-13.5 shrink-0 items-center justify-center rounded-md",

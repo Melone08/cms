@@ -1060,7 +1060,23 @@ function Editor({
             }}
           />
           {routable ? (
-            <DetailsSection title={t("details.url")} data-section="url">
+            <DetailsSection
+              title={t("details.url")}
+              data-section="url"
+              action={
+                doc.url !== null && (doc.status === "published" || doc.status === "changed") ? (
+                  <DocumentLink
+                    href={doc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="-my-px inline-flex min-h-6 items-center gap-[5px] text-sm font-medium [&>svg]:size-3.5"
+                  >
+                    {t("leaf.viewLive")}
+                    <Icon icon={ExternalLink} name="external-link" />
+                  </DocumentLink>
+                ) : undefined
+              }
+            >
               <SlugField
                 form={form}
                 parentPath={parentPath}
@@ -1070,19 +1086,6 @@ function Editor({
                     : undefined
                 }
                 disabled={readOnly}
-                action={
-                  doc.url !== null && (doc.status === "published" || doc.status === "changed") ? (
-                    <DocumentLink
-                      href={doc.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-h-6 items-center gap-[5px] text-sm font-medium [&>svg]:size-3.5"
-                    >
-                      {t("leaf.viewLive")}
-                      <Icon icon={ExternalLink} name="external-link" />
-                    </DocumentLink>
-                  ) : undefined
-                }
               />
             </DetailsSection>
           ) : null}
@@ -1288,7 +1291,7 @@ function DisabledState({
         {elsewhere === undefined || elsewhereName === null ? null : (
           <Link
             to={`/admin/sites/${elsewhere.site}/leaves/${doc.leaf}`}
-            className="inline-flex items-center gap-[5px] text-sm leading-6 font-medium text-body! [&>svg]:size-3.5"
+            className="-my-px inline-flex min-h-6 items-center gap-[5px] text-sm leading-6 font-medium text-body! [&>svg]:size-3.5"
           >
             {t("sites.openVersion", { site: elsewhereName })}
             <Icon icon={ArrowUpRight} name="arrow-up-right" />

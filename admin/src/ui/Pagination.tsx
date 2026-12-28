@@ -2,7 +2,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "./Button";
 import { Icon } from "./Icon";
 
-/** The paging of a list: the page text, "Previous page" and "Next page" in a named navigation. */
+/**
+ * The paging of a list: the page text, "Previous page" and "Next page" in a named navigation. A list
+ * of one page has only its range, where it has one.
+ */
 export function Pagination({
   label,
   previousLabel,
@@ -25,6 +28,9 @@ export function Pagination({
   onPrevious: () => void;
   onNext: () => void;
 }) {
+  if (!hasPrevious && !hasNext) {
+    return rangeText === undefined ? null : <p className="text-sm text-muted">{rangeText}</p>;
+  }
   return (
     <nav aria-label={label} className="flex items-center justify-end gap-[7px]">
       {rangeText === undefined ? null : (

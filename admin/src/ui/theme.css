@@ -38,8 +38,6 @@
   --ox-status-disabled: oklch(0.484 0.027 57);
   --ox-focus: oklch(0.5306 0.1421 41.4);
   --ox-overlay: oklch(0.226 0.017 57 / 0.3);
-  --ox-illustration-line: oklch(0.238 0.031 46);
-  --ox-illustration-verdigris: oklch(0.595 0.082 178);
   --ox-shadow-overlay:
     0 8px 26px oklch(0.232 0.028 57 / 0.11), 0 2px 6px oklch(0.227 0.034 65 / 0.08);
   --ox-shadow-modal:
@@ -80,8 +78,6 @@
   --ox-status-disabled: oklch(0.72 0.02 62);
   --ox-focus: oklch(0.783 0.107 50);
   --ox-overlay: oklch(0.116 0.002 107 / 0.6);
-  --ox-illustration-line: oklch(0.961 0.004 91);
-  --ox-illustration-verdigris: oklch(0.72 0.09 178);
   --ox-shadow-overlay: 0 8px 26px oklch(0 0 0 / 0.28), 0 2px 6px oklch(0 0 0 / 0.28);
   --ox-shadow-modal: 0 22px 64px oklch(0 0 0 / 0.4), 0 3px 12px oklch(0 0 0 / 0.28);
   color-scheme: dark;
@@ -125,8 +121,6 @@
   --color-status-disabled: var(--ox-status-disabled);
   --color-focus: var(--ox-focus);
   --color-overlay: var(--ox-overlay);
-  --color-illustration-line: var(--ox-illustration-line);
-  --color-illustration-verdigris: var(--ox-illustration-verdigris);
 }
 
 @theme {
@@ -204,6 +198,28 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* What can be clicked shows the hand; what is switched off does not. In the base layer, so that a
+   handle can still show that it is dragged. */
+@layer base {
+  :is(
+    button,
+    summary,
+    [role="button"],
+    [role="checkbox"],
+    [role="combobox"]:not(input),
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="radio"],
+    [role="switch"],
+    [role="tab"],
+    label:has([role="checkbox"], [role="radio"], [role="switch"])
+  ):not(:disabled, [aria-disabled="true"], [data-disabled], :has(> [data-disabled])) {
+    cursor: pointer;
+  }
 }
 
 /* A form control wears the ring on its border, inside a soft halo. */

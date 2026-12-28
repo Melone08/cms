@@ -44,6 +44,7 @@ pub struct Panel {
     kind: PanelKind,
     name: Label,
     handle: Option<String>,
+    icon: Option<String>,
     from: Option<String>,
     /// The handle of the content type.
     content_type: Option<String>,
@@ -59,6 +60,7 @@ impl Panel {
             kind,
             name,
             handle: None,
+            icon: None,
             from: None,
             content_type: None,
             sort_by: None,
@@ -87,6 +89,14 @@ impl Panel {
     /// ("Main menu" becomes `main-menu`). Every kind.
     pub fn handle(mut self, handle: &str) -> Panel {
         self.handle = Some(handle.to_owned());
+        self
+    }
+
+    /// The icon in the sidebar, the header and the search, by its [Lucide](https://lucide.dev/icons)
+    /// name. Default: that of a list panel's content type, else one for the panel's kind. Every
+    /// kind.
+    pub fn icon(mut self, name: &str) -> Panel {
+        self.icon = Some(name.to_owned());
         self
     }
 
@@ -153,6 +163,7 @@ impl Panel {
             handle: self.resolved_handle(),
             kind: self.kind,
             label: self.name.clone(),
+            icon: self.icon.clone(),
             from: self.from.clone(),
             content_type: self.content_type.clone(),
             sort: match &self.sort_by {

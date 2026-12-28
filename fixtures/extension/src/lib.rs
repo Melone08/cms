@@ -153,6 +153,7 @@ fn variants(label: Text) -> Resource {
     };
     Resource::new("variants", label)
         .singular(("Variant", "Variant"))
+        .icon("layers")
         .needs(view)
         .title("sku")
         .audit_target(TargetKind::extension(VARIANT_KIND))

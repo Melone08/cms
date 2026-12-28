@@ -2,9 +2,10 @@
 // group, sorted by title, with search, a content type filter, paging, and "Create new".
 
 import { clsx } from "clsx";
-import { FileText, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { afterReadFailure, readFailure } from "../../app/actions";
+import { typeIcon } from "../../app/navIcons";
 import { ReadFailureAlert } from "../../app/ReadFailureAlert";
 import { useData } from "../../data/context";
 import { contentTypeOf, siteOf, useSchema, type ContentTypeDescription } from "../../data/schema";
@@ -338,7 +339,7 @@ function PickerBody({
                   setActive(index);
                 }}
                 className={clsx(
-                  "flex min-h-[59px] shrink-0 cursor-default items-center gap-2.5 border-b border-border-default px-2.5 py-2 aria-selected:bg-accent-subtle max-md:min-h-17",
+                  "flex min-h-[59px] shrink-0 items-center gap-2.5 border-b border-border-default px-2.5 py-2 aria-selected:bg-accent-subtle max-md:min-h-17",
                   reason === null ? "text-text hover:bg-accent-subtle" : "text-muted",
                 )}
               >
@@ -346,7 +347,7 @@ function PickerBody({
                   <CheckboxMark checked={isChosen} />
                 ) : (
                   <span className="inline-flex shrink-0 text-muted">
-                    <Icon icon={FileText} name="reference" />
+                    <Icon icon={typeIcon(schema, row.content_type)} name="reference" />
                   </span>
                 )}
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -5,8 +5,8 @@ use laravel::http::{Request, Response, header};
 use super::bundle::AdminBundle;
 
 /// The answer to `GET /admin/_static/{*path}`: a file under `assets/` of the bundle, Brotli or gzip
-/// when the client accepts it and the sibling exists, cached for a year. No session, cookie or
-/// database is touched.
+/// when the client accepts it and the sibling exists, cached for a year. A file sent as it is takes
+/// a byte range: Safari plays no video without one. No session, cookie or database is touched.
 pub(crate) fn serve(bundle: &AdminBundle, request: &Request) -> Response {
     let raw = request
         .path()
@@ -33,16 +33,66 @@ pub(crate) fn serve(bundle: &AdminBundle, request: &Request) -> Response {
     } else {
         (plain_bytes, None)
     };
-    let mut response = Response::new(bytes.into_owned())
-        .with_status(200)
+    let size = bytes.len();
+    let range = match encoding {
+        None if request.header(header::IF_RANGE).is_none() => {
+            byte_range(request.header(header::RANGE), size)
+        }
+        _ => ByteRange::Whole,
+    };
+    let response = match range {
+        ByteRange::Whole => Response::new(bytes.into_owned()).with_status(200),
+        ByteRange::Part(start, end) => Response::new(bytes[start..=end].to_vec())
+            .with_status(206)
+            .with_header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}")),
+        ByteRange::Unsatisfiable => {
+            return Response::new(Vec::new())
+                .with_status(416)
+                .with_header(header::CONTENT_RANGE, format!("bytes */{size}"));
+        }
+    };
+    let response = response
         .with_header(header::CONTENT_TYPE, content_type(path))
         .with_header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
         .with_header(header::VARY, "Accept-Encoding")
         .with_header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-    if let Some(encoding) = encoding {
-        response = response.with_header(header::CONTENT_ENCODING, encoding);
+    match encoding {
+        Some(encoding) => response.with_header(header::CONTENT_ENCODING, encoding),
+        None => response.with_header(header::ACCEPT_RANGES, "bytes"),
     }
-    response
+}
+
+/// The part of a file a request asks for.
+#[derive(Debug, PartialEq, Eq)]
+enum ByteRange {
+    Whole,
+    /// The first and the last byte, both included.
+    Part(usize, usize),
+    Unsatisfiable,
+}
+
+/// The single range of a `Range` header, by the rules of the framework's storage files: several
+/// ranges, another unit or a malformed value get the whole file.
+fn byte_range(header: Option<&str>, size: usize) -> ByteRange {
+    let Some((start, end)) = header
+        .and_then(|value| value.strip_prefix("bytes="))
+        .filter(|value| !value.contains(','))
+        .and_then(|value| value.split_once('-'))
+    else {
+        return ByteRange::Whole;
+    };
+    let last = size.saturating_sub(1);
+    let (start, end) = match (start.parse::<usize>(), end.parse::<usize>()) {
+        (Ok(start), Ok(end)) if start <= end => (start, end.min(last)),
+        (Ok(start), Err(_)) if end.is_empty() => (start, last),
+        (Err(_), Ok(0)) if start.is_empty() => return ByteRange::Unsatisfiable,
+        (Err(_), Ok(length)) if start.is_empty() => (size.saturating_sub(length), last),
+        _ => return ByteRange::Whole,
+    };
+    if start >= size {
+        return ByteRange::Unsatisfiable;
+    }
+    ByteRange::Part(start, end)
 }
 
 /// The path when it is plain: no `..` or `.`-led segment, no encoded separator, no NUL.
@@ -92,6 +142,8 @@ fn content_type(path: &str) -> &'static str {
         Some("svg") => "image/svg+xml",
         Some("json") => "application/json",
         Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("mp4") => "video/mp4",
         Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     }
@@ -113,6 +165,26 @@ mod tests {
         assert_eq!(accepted_encodings(Some("gzip")), (false, true));
         assert_eq!(accepted_encodings(Some("br, gzip")), (true, true));
         assert_eq!(accepted_encodings(Some("br;q=0, gzip")), (false, true));
+    }
+
+    #[test]
+    fn a_range_is_a_part_of_the_file() {
+        for (header, expected) in [
+            (None, ByteRange::Whole),
+            (Some("bytes=0-1"), ByteRange::Part(0, 1)),
+            (Some("bytes=4-"), ByteRange::Part(4, 9)),
+            (Some("bytes=8-99"), ByteRange::Part(8, 9)),
+            (Some("bytes=-3"), ByteRange::Part(7, 9)),
+            (Some("bytes=-99"), ByteRange::Part(0, 9)),
+            (Some("bytes=10-"), ByteRange::Unsatisfiable),
+            (Some("bytes=-0"), ByteRange::Unsatisfiable),
+            (Some("bytes=5-2"), ByteRange::Whole),
+            (Some("bytes=0-1,4-5"), ByteRange::Whole),
+            (Some("bytes=a-b"), ByteRange::Whole),
+        ] {
+            assert_eq!(byte_range(header, 10), expected, "{header:?}");
+        }
+        assert_eq!(byte_range(Some("bytes=0-"), 0), ByteRange::Unsatisfiable);
     }
 
     #[test]

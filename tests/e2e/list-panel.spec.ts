@@ -1,5 +1,6 @@
 import type { Locator, Page } from "./fixture.ts";
 import {
+  actAs,
   clearFaults,
   expect,
   expectNoSeriousA11yViolations,
@@ -334,10 +335,10 @@ test("AC-LIST-17 bulk delete moves the free items to the trash and keeps the use
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  for (const width of [320, 390]) {
-    test(`AC-LIST-20 the rows fit ${String(width)} px and show the title, the status and the date`, async ({
-      page,
-    }) => {
+  test("AC-LIST-20 the rows fit a phone and show the title, the status and the date", async ({
+    page,
+  }) => {
+    for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await loginAs(page, "ada");
       await openNews(page);
@@ -355,8 +356,8 @@ test.describe("on a phone", () => {
       const box = await hello.boundingBox();
       await page.mouse.click((box?.x ?? 0) + width - 60, (box?.y ?? 0) + (box?.height ?? 0) - 8);
       await expect(page.getByRole("heading", { level: 1, name: "Hello Oxleaf" })).toBeVisible();
-    });
-  }
+    }
+  });
 
   test("AC-LIST-21 the filters and the sort apply together, with a button", async ({ page }) => {
     await loginAs(page, "ada");
@@ -420,4 +421,19 @@ test.describe("on a phone", () => {
     await bar.getByRole("button", { name: "Clear selection" }).click();
     await expect(bar).toHaveCount(0);
   });
+});
+
+test("AC-LIST-19 a scheduled item shows its date in the badge", async ({ page, request }) => {
+  const leaf = ids["leaf.helloOxleaf"];
+  await actAs(request, "ada", "leaf_schedule", {
+    leaf,
+    site: "demo-en",
+    base_version: 2,
+    publish_at: "2026-12-28T11:00:00Z",
+  });
+  await loginAs(page, "ada");
+  await page.goto(NEWS);
+  const badge = row(page, "Hello Oxleaf").getByTitle("Scheduled · 28 Dec 2026, 12:00");
+  await expect(badge.getByText("28 Dec, 12:00", { exact: true })).toBeVisible();
+  await expect(badge.getByText("Scheduled · 28 Dec 2026, 12:00")).toHaveCount(1);
 });

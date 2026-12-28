@@ -31,6 +31,7 @@ pub struct Page {
 
 /// A news article: routable, listed by the News panel.
 #[derive(ContentType)]
+#[content_type(icon = "file-text")]
 #[tabs(content(en = "Content", nl = "Inhoud"), seo(en = "SEO"))]
 #[label(en = "Article", nl = "Artikel")]
 #[label_plural(en = "Articles", nl = "Artikelen")]
@@ -96,7 +97,7 @@ pub struct Article {
 
 /// Article in the video fixture: the seeded article with a video, and videos in its text.
 #[derive(ContentType)]
-#[content_type(handle = "article", page = "Article")]
+#[content_type(handle = "article", page = "Article", icon = "file-text")]
 #[tabs(content(en = "Content", nl = "Inhoud"), seo(en = "SEO"))]
 #[label(en = "Article", nl = "Artikel")]
 #[label_plural(en = "Articles", nl = "Artikelen")]
@@ -167,6 +168,7 @@ pub struct ArticleWithVideo {
 /// A news category: routable, listed by the Categories panel and the target of
 /// `article.category`.
 #[derive(ContentType)]
+#[content_type(icon = "tags")]
 #[label(en = "Category", nl = "Categorie")]
 #[label_plural(en = "Categories", nl = "Categorieën")]
 pub struct Category {
@@ -183,6 +185,7 @@ pub struct Category {
 #[content_type(
     handle = "category",
     page = "Category",
+    icon = "tags",
     children(Variant, Page, Specification)
 )]
 #[label(en = "Category", nl = "Categorie")]

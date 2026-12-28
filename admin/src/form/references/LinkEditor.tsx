@@ -2,7 +2,8 @@
 // "Link text" and "Open in a new tab". Switching the type keeps the other types' inputs until the
 // editor unmounts; only the selected type's link is written.
 
-import { File, FileText, FileX, Image } from "lucide-react";
+import { File, FileX, Image } from "lucide-react";
+import { typeIcon } from "../../app/navIcons";
 import { useMemo, useState } from "react";
 import { useSchema } from "../../data/schema";
 import { t, tMessage } from "../../i18n";
@@ -12,6 +13,7 @@ import { Checkbox } from "../../ui/Checkbox";
 import { FieldError } from "../../ui/FieldError";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { SelectControl } from "../../ui/SelectControl";
+import { afterPress } from "../../lib/press";
 import { AssetPicker } from "../asset/AssetPicker";
 import { useFormContext } from "../Field";
 import { INPUT } from "../fields/styles";
@@ -174,7 +176,9 @@ export function LinkEditor({
   };
 
   const leave = () => {
-    setBlurred(true);
+    afterPress(() => {
+      setBlurred(true);
+    });
     onBlur?.();
   };
 
@@ -265,7 +269,7 @@ export function LinkEditor({
         {type === "page" ? (
           <ReferenceBox
             id={targetId}
-            icon={summary === null ? FileX : FileText}
+            icon={summary === null ? FileX : typeIcon(schema, summary?.content_type)}
             title={drafts.leaf === null ? null : leafTitle(drafts.leaf, summary)}
             placeholder={t("link.choosePage")}
             disabled={disabled}

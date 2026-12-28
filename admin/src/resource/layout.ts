@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { SCREEN_ICONS } from "../app/navIcons";
 import type { t } from "../i18n";
+import type { MotionName } from "../ui/Motion";
 import type { ColumnJson, ControlJson, TableJson } from "./types";
 
 export type Key = Parameters<typeof t>[0];
@@ -64,8 +65,8 @@ export interface TableLayout {
   filterTitle: Key;
   /** The rows of the table, counted, instead of the resource's own label. */
   count: Key | null;
-  /** The icon of the table without rows, and what there is to know about that. */
-  empty: { icon: LucideIcon; hint: Key | null };
+  /** The clip or else the icon of the table without rows, and what there is to know about that. */
+  empty: { icon: LucideIcon; motion?: MotionName; hint: Key | null };
 }
 
 const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
@@ -95,7 +96,7 @@ const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
     leadInTable: true,
     wide: new Set(["created_at"]),
     intro: ShieldCheck,
-    empty: { icon: SCREEN_ICONS.tokens, hint: null },
+    empty: { icon: SCREEN_ICONS.tokens, motion: "token", hint: "tokens.emptyText" },
   },
   audit_list: {
     title: ["code", "target"],
@@ -117,11 +118,15 @@ const TABLES: Readonly<Record<string, Partial<TableLayout>>> = {
     lines: [{ columns: ["template"] }, { columns: ["type", "origin"] }],
     end: null,
     wide: new Set(["created_at"]),
-    empty: { icon: SCREEN_ICONS.redirects, hint: "redirects.emptyText" },
+    empty: { icon: SCREEN_ICONS.redirects, motion: "redirects", hint: "redirects.emptyText" },
   },
   trash_list: {
     title: ["label"],
-    lines: [{ columns: ["content_type", "site_group"] }, { columns: ["purge_at"], label: true }],
+    lines: [
+      { columns: ["content_type", "site_group"] },
+      { columns: ["trashed_by"], label: true },
+      { columns: ["purge_at"], label: true },
+    ],
     end: null,
     lead: "trashed",
     leadInTable: true,

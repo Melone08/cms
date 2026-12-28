@@ -123,8 +123,7 @@ const ROWS: readonly ErrorRow[] = [
     start: { url: PAGES, heading: "Pages" },
     target: "tokens.load",
     navigate: (page) => sidebarLink(page, "Agent tokens").click(),
-    ready: (page) =>
-      expect(page.getByText("You have no agent tokens yet.", { exact: true })).toBeVisible(),
+    ready: (page) => expect(page.getByText("No agent tokens yet", { exact: true })).toBeVisible(),
   },
   {
     row: 11,

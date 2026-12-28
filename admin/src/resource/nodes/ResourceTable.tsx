@@ -5,20 +5,13 @@
 // they opened survives a resize.
 
 import { clsx } from "clsx";
-import {
-  Bot,
-  FileText,
-  Image,
-  Package,
-  Shield,
-  SlidersHorizontal,
-  type LucideIcon,
-} from "lucide-react";
+import { Bot, FileText, Image, Shield, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { readFailure } from "../../app/actions";
 import { ScreenToolbar } from "../../app/ActionBar";
 import { SortFields, type ListSort, type SortColumn } from "../../app/ListFilterSheet";
 import { NoMatches } from "../../app/NoMatches";
+import { resourceIcon } from "../../app/navIcons";
 import { ReadFailureAlert } from "../../app/ReadFailureAlert";
 import { useData } from "../../data/context";
 import { useSchema } from "../../data/schema";
@@ -368,13 +361,22 @@ function FilterSheet({
 const LEADS: Readonly<Record<string, LucideIcon>> = {
   role: Shield,
   agent: Bot,
-  extension: Package,
   leaf: FileText,
   asset: Image,
 };
 
 /** What stands before the title of a row: an icon, or who did it. */
-function RowLead({ layout, row, scope }: { layout: TableLayout; row: unknown; scope: RefScope }) {
+function RowLead({
+  layout,
+  resource,
+  row,
+  scope,
+}: {
+  layout: TableLayout;
+  resource: ResourceJson;
+  row: unknown;
+  scope: RefScope;
+}) {
   const description = useDescription();
   let icon: LucideIcon | undefined;
   if (layout.lead === "actor") {
@@ -388,6 +390,8 @@ function RowLead({ layout, row, scope }: { layout: TableLayout; row: unknown; sc
       );
     }
     icon = Bot;
+  } else if (layout.lead === "extension") {
+    icon = resourceIcon(resource);
   } else {
     icon = LEADS[layout.lead === "trashed" ? str(memberAt(row, "kind")) : (layout.lead ?? "")];
   }
@@ -613,7 +617,7 @@ export function ResourceTable(props: ResourceTableProps) {
     }
     return layout.leadInTable ? (
       <span className="inline-flex items-center gap-2.5">
-        <RowLead layout={layout} row={row} scope={scope} />
+        <RowLead layout={layout} resource={resource} row={row} scope={scope} />
         {lines}
       </span>
     ) : (
@@ -687,7 +691,7 @@ export function ResourceTable(props: ResourceTableProps) {
         {typeof name === "string" ? (
           <Avatar name={name} current={own} />
         ) : slot ? null : (
-          <RowLead layout={layout} row={row} scope={scope} />
+          <RowLead layout={layout} resource={resource} row={row} scope={scope} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-body wrap-anywhere">
           <div
@@ -772,7 +776,8 @@ export function ResourceTable(props: ResourceTableProps) {
       table.empty === null ? null : screenful ? (
         <EmptyState
           fill="toolbar"
-          icon={layout.empty.icon}
+          icon={resource.namespace === null ? layout.empty.icon : resourceIcon(resource)}
+          motion={layout.empty.motion}
           heading={textOf(table.empty, textScope)}
           text={layout.empty.hint === null ? null : t(layout.empty.hint)}
         >

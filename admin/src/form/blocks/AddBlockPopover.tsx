@@ -9,7 +9,7 @@ import { Icon } from "../../ui/Icon";
 import { AnchoredPopover } from "../../ui/Popover";
 import { INPUT } from "../fields/styles";
 import { useFormContext } from "../Field";
-import { blockIcon } from "./blockIcons";
+import { contentIcon } from "../../ui/contentIcons";
 
 /** Above this many allowed types the popover has a filter. */
 const FILTER_ABOVE = 5;
@@ -244,10 +244,10 @@ function Body({
                   onKeyDown={(event) => {
                     onOptionKey(event, index);
                   }}
-                  className="flex cursor-default items-center gap-3 px-3 py-2 outline-none hover:bg-surface-sunken focus:bg-surface-sunken"
+                  className="flex items-center gap-3 px-3 py-2 outline-none hover:bg-surface-sunken focus:bg-surface-sunken"
                 >
                   <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border-raised bg-surface text-body [&>svg]:size-[18px]">
-                    <Icon icon={blockIcon(block.icon)} name={block.icon ?? "blocks"} />
+                    <Icon icon={contentIcon(block.icon)} name={block.icon ?? "blocks"} />
                   </span>
                   <span className="flex flex-col">
                     <span id={`${optionId}-label`} className="text-base font-medium text-text">

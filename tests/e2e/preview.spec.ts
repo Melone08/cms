@@ -370,7 +370,7 @@ test("AC-PREV-13 on a narrow viewport the preview covers the form", async ({ pag
   expect(await scrolled()).toBe(120);
 });
 
-test("on a narrow viewport a refused publish closes the preview and shows the problems", async ({
+test("AC-PREV-26 on a narrow viewport a refused publish closes the preview and shows the problems", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });

@@ -85,7 +85,7 @@ export function SelectControl({
                 <Base.Item
                   key={option.value === null ? "empty" : `option-${option.value}`}
                   value={option.value}
-                  className="grid cursor-default grid-cols-[1rem_1fr] min-h-control items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
+                  className="grid grid-cols-[1rem_1fr] min-h-control items-center gap-2 rounded-sm px-2.5 py-1.5 text-base data-highlighted:bg-surface-sunken"
                 >
                   <Base.ItemIndicator>
                     <Icon icon={Check} name="check" />

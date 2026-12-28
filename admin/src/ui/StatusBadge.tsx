@@ -58,7 +58,9 @@ export function StatusBadge({
       <Icon icon={look.icon} name={look.name} filled={look.filled} />
       {date !== null ? (
         <>
-          <span className="sr-only">{full}</span>
+          <span id={textId} className="sr-only">
+            {full}
+          </span>
           <span aria-hidden="true">{formatDateTimeShort(date)}</span>
         </>
       ) : textId === undefined ? (

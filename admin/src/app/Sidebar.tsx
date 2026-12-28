@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import {
   ChevronDown,
   ChevronsUpDown,
+  ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -15,18 +16,21 @@ import { useSession, useSessionStore } from "../data/session";
 import { pickLabel, t, useLanguage } from "../i18n";
 import { RAIL, useMediaQuery, WIDE } from "../lib/media";
 import { UI_STATE_DEBOUNCE_MS } from "../lib/timing";
-import { BrandLogo, BrandMark } from "../ui/BrandLogo";
+import { BrandMark } from "../ui/BrandLogo";
 import { IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { DocumentLink } from "../ui/Link";
 import { RadioMenu } from "../ui/Menu";
-import { initials } from "../ui/Avatar";
 import { hasCapability, hasSiteCapability, mayOpenTrash, viewablePanels } from "./access";
 import { useAdminRouter, type ScreenState } from "./adminRouter";
 import { leafPanel } from "./crumbs";
 import { useCurrentSite } from "./currentSite";
-import { PANEL_ICONS, SCREEN_ICONS } from "./navIcons";
+import { panelIcon, resourceIcon, SCREEN_ICONS } from "./navIcons";
 import { canOpenShortcuts, openShortcuts } from "./overlayBridge";
 import { UserMenu } from "./UserMenu";
+
+/** The screens below "Users". */
+const USER_SCREENS = new Set(["user.invite", "user.detail", "roles", "role.detail"]);
 
 /** The screens that belong to no site: switching the site keeps them open. */
 const SITE_INDEPENDENT: ReadonlySet<string> = new Set([
@@ -148,8 +152,8 @@ export function SiteSwitcher({
       sheetTitle={t("nav.sites")}
       triggerClassName={clsx(
         "flex items-center text-left hover:bg-surface-sunken data-popup-open:bg-surface-sunken",
-        look === "row" && "h-[79px] w-full gap-[11px] px-[21px]",
-        look === "tile" && "h-[69px] w-full justify-center",
+        look === "row" && "h-full min-w-0 flex-1 gap-[11px] pr-2.5 pl-[21px]",
+        look === "tile" && "h-full w-full justify-center",
         look === "header" && "h-11 min-w-0 gap-[7px] rounded-md px-1.5",
       )}
       trigger={
@@ -165,20 +169,16 @@ export function SiteSwitcher({
           </>
         ) : (
           <>
-            {/* The initials stand for the group, which the button's name holds. */}
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-text text-xs font-semibold text-inverse"
-            >
-              {initials(place.group.name)}
+            <span className="shrink-0">
+              <BrandMark size={look === "tile" ? 24 : 28} />
             </span>
             <span className={clsx("flex min-w-0 flex-1 flex-col", look === "tile" && "sr-only")}>
               {/* The space keeps the visible text "{group} {site}" inside the accessible name. */}
-              <span className="truncate text-base font-medium text-text">{`${place.group.name} `}</span>
+              <span className="truncate text-base leading-4.5 font-medium text-text">{`${place.group.name} `}</span>
               <span className="truncate text-xs text-muted">{place.site.name}</span>
             </span>
             {look === "tile" ? null : (
-              <span className="text-muted">
+              <span className="-ml-[3px] shrink-0 text-muted">
                 <Icon icon={ChevronsUpDown} name="chevrons-up-down" />
               </span>
             )}
@@ -186,6 +186,30 @@ export function SiteSwitcher({
         )
       }
     />
+  );
+}
+
+/**
+ * Opens the current site in a new tab: the cell beside its name, as high as the row, or an icon of
+ * the rail.
+ */
+function ViewSite({ place, look }: { place: SitePlace; look: "button" | "rail" }) {
+  return (
+    <DocumentLink
+      href={place.site.url}
+      target="_blank"
+      rel="noreferrer"
+      title={t("nav.viewSite")}
+      className={clsx(
+        "flex shrink-0 items-center justify-center text-muted! hover:bg-surface-sunken hover:text-text!",
+        look === "button"
+          ? "h-full w-12 border-l border-border-default [&>svg]:size-4"
+          : "h-9 [&>svg]:size-[18px]",
+      )}
+    >
+      <Icon icon={ExternalLink} name="external-link" />
+      <span className="sr-only">{t("nav.viewSite")}</span>
+    </DocumentLink>
   );
 }
 
@@ -275,7 +299,8 @@ export interface SidebarProps {
 }
 
 /**
- * The main navigation: the brand row, the site switcher, the panels of the current site's group
+ * The main navigation: the row of the current site with the switcher and a link to the site, the
+ * panels of the current site's group
  * under their headings, the groups "Library" and "Admin" with the links the user may open, the
  * button that expands and collapses it, and the user menu. Only the links scroll, so the button
  * keeps its place in every state.
@@ -292,7 +317,7 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
   const language = useLanguage();
   const place = useCurrentSite();
   const screen = useAdminRouter().useScreen();
-  const { nav } = useContext(DescriptionContext);
+  const { nav, resources } = useContext(DescriptionContext);
   const [stored, setCollapsed] = useState(session?.ui_state.sidebar_collapsed ?? false);
   const wide = useMediaQuery(WIDE);
   const phone = !useMediaQuery(RAIL);
@@ -397,9 +422,6 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
     ].filter((link) => link !== null);
     content = (
       <>
-        <div className="border-b border-border-default">
-          <SiteSwitcher place={place} look={collapsed ? "tile" : "row"} />
-        </div>
         <div
           className={clsx(
             "flex flex-1 flex-col overflow-y-auto overscroll-contain",
@@ -408,13 +430,14 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
               : "gap-[21px] pt-5 pr-4 pb-3 pl-[21px] max-md:gap-2 max-md:pt-[11px]",
           )}
         >
+          {collapsed ? <ViewSite place={place} look="rail" /> : null}
           {sections.map((section) => (
             <Group key={section.heading} heading={section.heading} collapsed={collapsed}>
               {section.panels.map((panel) => (
                 <NavLink
                   key={panel.handle}
                   to={`/admin/sites/${site}/panels/${panel.handle}`}
-                  icon={PANEL_ICONS[panel.kind]}
+                  icon={panelIcon(schema, panel)}
                   collapsed={collapsed}
                   current={
                     currentPanel === panel.handle
@@ -435,7 +458,7 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
                 <NavLink
                   key={item.resource}
                   to={`/admin${item.path}`}
-                  icon={SCREEN_ICONS.extension}
+                  icon={resourceIcon(resources.find((entry) => entry.handle === item.resource))}
                   collapsed={collapsed}
                   current={
                     shown !== item.resource
@@ -461,7 +484,9 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
                 to="/admin/users"
                 icon={SCREEN_ICONS.users}
                 collapsed={collapsed}
-                current={isCurrent(name === "users")}
+                current={
+                  isCurrent(name === "users") ?? (USER_SCREENS.has(name) ? "true" : undefined)
+                }
               >
                 {t("nav.users")}
               </NavLink>
@@ -529,17 +554,22 @@ export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
           overlay && "z-30! shadow-modal",
         )}
       >
-        <div
-          className={clsx(
-            "flex h-15 shrink-0 items-center border-b border-border-default",
-            collapsed ? "justify-center" : "justify-between pr-2 pl-[21px]",
+        <div className={clsx("flex h-15 shrink-0 items-center border-b border-border-default")}>
+          {place === null ? (
+            <span className={collapsed ? "mx-auto" : "flex-1 pl-[21px]"}>
+              <BrandMark size={collapsed ? 24 : 28} />
+            </span>
+          ) : (
+            <>
+              <SiteSwitcher place={place} look={collapsed ? "tile" : "row"} />
+              {collapsed ? null : <ViewSite place={place} look="button" />}
+            </>
           )}
-        >
-          {collapsed ? <BrandMark size={24} /> : <BrandLogo height={22} />}
           {phone ? (
             <IconButton
               ref={closeButton}
               label={t("nav.closeMenu")}
+              className="h-full! w-12! rounded-none! border-0! border-l! border-border-default!"
               onClick={() => {
                 onOpenChange(false);
               }}

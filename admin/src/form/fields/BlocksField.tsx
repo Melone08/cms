@@ -25,7 +25,7 @@ import { Icon } from "../../ui/Icon";
 import type { MenuItem } from "../../ui/Menu";
 import { useToasts } from "../../ui/Toast";
 import { AddBlockPopover } from "../blocks/AddBlockPopover";
-import { blockIcon } from "../blocks/blockIcons";
+import { contentIcon } from "../../ui/contentIcons";
 import {
   clipboardSnapshot,
   copyBlock,
@@ -546,7 +546,7 @@ function BlockItem({
       {({ nodeRef, style, handle }) => (
         <ItemCard
           label={label}
-          icon={blockIcon(description?.icon)}
+          icon={contentIcon(description?.icon)}
           compact={description?.fields.length === 0}
           summary={blockSummary(block, form.schema, form.refs)}
           path={path}

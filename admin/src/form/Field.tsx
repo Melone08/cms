@@ -4,7 +4,7 @@
 // counter, the visible problems, and the `aria-*` wiring of the control.
 
 import { useSelector } from "@tanstack/react-form";
-import { Globe } from "lucide-react";
+import { Copy, Globe } from "lucide-react";
 import {
   createContext,
   memo,
@@ -222,15 +222,20 @@ function UseSource({
   form,
   name,
   path,
+  short,
 }: {
   follow: FollowContext;
   form: LeafForm;
   name: string;
   path: FieldPath;
+  /** Only the icon, where the label has no room beside it. */
+  short: boolean;
 }) {
+  const text = t("field.useSource", { site: follow.siteName });
   return (
     <Button
-      variant="ghost"
+      variant="link"
+      title={short ? text : undefined}
       onClick={() => {
         void follow
           .source(path)
@@ -243,7 +248,8 @@ function UseSource({
           });
       }}
     >
-      {t("field.useSource", { site: follow.siteName })}
+      <span className={short ? "sr-only" : undefined}>{text}</span>
+      <Icon icon={Copy} name="copy" />
     </Button>
   );
 }
@@ -343,7 +349,13 @@ function FieldShell({ field, name, path }: FieldShellProps) {
           {markText}
         </span>
         {mark === "differs" && follow !== null && disabledReason === null ? (
-          <UseSource follow={follow} form={form} name={name} path={path} />
+          <UseSource
+            follow={follow}
+            form={form}
+            name={name}
+            path={path}
+            short={field.width === "half"}
+          />
         ) : null}
       </span>
     );
