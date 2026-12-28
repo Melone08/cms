@@ -554,6 +554,60 @@ async fn empty_trash_counts_the_whole_trash_whatever_the_filters_show() {
 }
 
 #[laravel::test]
+async fn the_trash_uses_the_current_sites_title_and_keeps_the_fallback() {
+    let app = TestApp::fixture(Fixture::Ux).await;
+    let services = id(&app, "leaf.services");
+    let old_promo = id(&app, "leaf.oldPromo");
+
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": services }))
+        .await
+        .expect("ada deletes Services");
+    let changed = post(
+        &app,
+        Some("ada"),
+        "/admin/api/session/ui-state",
+        json!({ "last_site": "demo-nl" }),
+    )
+    .await;
+    assert_eq!(changed.status, 200, "{}", changed.text());
+
+    let props = screen_props(&app, "ada", "trash", json!({ "params": {}, "query": {} })).await;
+    let rows = props["data"]["rows"]["items"]
+        .as_array()
+        .expect("the trash rows");
+    let row = |id: &str| {
+        rows.iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("no trash row {id}"))
+    };
+
+    assert_eq!(row(&services)["label"], "Diensten");
+    assert_eq!(row(&old_promo)["label"], "Old promo");
+
+    let described = describe(&app, "ada").await;
+    let restore = &resource(&described, "trash")["index"]["row_controls"][0];
+    assert_eq!(restore["success"]["toast"]["key"], "trash.restored");
+    assert_eq!(
+        restore["success"]["toast"]["args"]["item"],
+        json!({ "row": "label" })
+    );
+
+    let listed = app
+        .as_user("ada")
+        .read_json("trash_list", json!({}))
+        .await
+        .expect("the trash list");
+    let listed_services = listed["items"]
+        .as_array()
+        .expect("the trash list items")
+        .iter()
+        .find(|item| item["id"] == services)
+        .expect("Services in the trash list");
+    assert_eq!(listed_services["label"], "Services");
+}
+
+#[laravel::test]
 async fn a_partial_reload_of_a_detail_answers_only_the_named_members_of_data() {
     let app = TestApp::fixture(Fixture::Ux).await;
     let paula = id(&app, "user.paula");
