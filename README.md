@@ -25,7 +25,7 @@
 
 Oxleaf is a lightweight, agent-first CMS built on [Laravel Rust](https://crates.io/crates/laravel-rust).
 
-- **Agent-first.** A built-in MCP server and a CLI let an AI agent model content and run a site as
+- **Agent-first.** A built-in MCP server and a CLI let an AI agent manage content and run a site as
   well as a person can.
 - **Content model in code.** Sites and content types are declared in Rust, so they are versioned and
   reviewed like the rest of your app.

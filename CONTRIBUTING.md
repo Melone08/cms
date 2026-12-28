@@ -24,15 +24,15 @@ and [open a private report](https://github.com/oxleaf/cms/security/advisories/ne
 - Give the fewest steps that show it. A small public repository or a failing test helps most.
 - For performance, give numbers: before and after, how you measured, and on what machine.
 
-Issues are not for feature requests or support questions.
+Issues are not for feature requests or support questions. The maintainers open the feature issues
+themselves.
 
 ## Before you open a pull request
 
 - **A small, clear fix:** open the pull request. An issue first is not needed.
-- **A larger change, or a change in behaviour:** open an issue first, and wait until a maintainer
-  labels it `status/accepted`.
-- **A feature:** only for an issue labelled `kind/feature` and `status/accepted`. Other feature
-  pull requests are closed.
+- **A larger change, or a change in behaviour:** open an issue first, with the bug or performance
+  form, and wait until a maintainer labels it `status/accepted`.
+- **A feature:** pick an issue labelled `kind/feature` and `status/accepted`.
 - Keep one change per pull request. A refactor goes in a pull request of its own.
 
 ## Branches and releases
@@ -62,7 +62,11 @@ pnpm build
 
 ## Checks
 
-These are the checks a pull request needs. Run them before you push:
+CI runs these checks on every pull request, with the Rust tests on SQLite and PostgreSQL, and must
+be green before a merge. On your first pull request, CI starts once a maintainer approves the run.
+
+Running checks yourself is a good idea, because you find a mistake sooner. Run what fits your change;
+you do not need to run them all:
 
 ```sh
 cargo --locked fmt --all --check
@@ -74,7 +78,7 @@ pnpm typecheck
 pnpm test
 ```
 
-The Rust tests run on SQLite:
+The Rust tests on SQLite:
 
 ```sh
 mkdir -p target/harness/db
@@ -84,12 +88,14 @@ OXLEAF_TEST_DB=sqlite DB_CONNECTION=sqlite \
   --features oxleaf/testing,oxleaf/inertia,oxleaf/minijinja -E 'not test(ac_fixt_18_)'
 ```
 
-To run them on PostgreSQL 16 or newer as well, set `OXLEAF_TEST_DB=postgres` and
+To run only some of them, change the filter at the end, for example `-E 'test(trash)'`.
+
+To run them on PostgreSQL 16 or newer, set `OXLEAF_TEST_DB=postgres` and
 `OXLEAF_TEST_PG_URL` to a server where the user may create databases, for example
 `postgres://oxleaf@127.0.0.1:5432/postgres`.
 
-Before a change lands, a maintainer also runs PostgreSQL, the end-to-end suite, the benchmarks and
-a production-like build. You do not need to.
+When a change calls for it, a maintainer also runs the end-to-end suite, the benchmarks or a
+production-like build. You do not need to.
 
 ## Tests
 
@@ -107,11 +113,13 @@ agent.
 
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org), with the area
   in brackets: `fix(admin): keep the form when a tab switches`, `perf(content): …`, `docs: …`.
-- When people who use Oxleaf notice your change, add one short line under `Unreleased` in
-  [CHANGELOG.md](CHANGELOG.md): what changes for them, not how the code does it.
-- Write the pull request description yourself: what changes, why, and how you tested it.
-- A maintainer may land your pull request from their own machine after the full checks. Your
-  commits keep your name.
+- When people who use Oxleaf notice your change, you may add one short line under `Unreleased` in
+  [CHANGELOG.md](CHANGELOG.md): what changes for them, not how the code does it. Otherwise a
+  maintainer adds it.
+- In the description, say what changes, why, and how you tested it. Say so if you did not test
+  something.
+- When a change in the admin is visible, a screenshot or short recording helps.
+- A maintainer may land your pull request from their own machine. Your commits keep your name.
 
 ## Using AI tools
 
