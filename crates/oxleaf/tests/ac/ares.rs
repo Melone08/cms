@@ -322,6 +322,77 @@ async fn ac_ares_19_the_core_screens_load_through_the_resource_loader() {
 }
 
 #[laravel::test]
+async fn a_resource_screen_ignores_an_invalid_page_or_filter_value() {
+    let app = TestApp::fixture(Fixture::Ux).await;
+
+    let all = get(&app, Some("ada"), "/admin/audit").await;
+    assert_eq!(all.status, 200, "{}", all.text());
+    let all_total = page(&all)["props"]["data"]["rows"]["total"].clone();
+    assert_eq!(all_total, 10);
+
+    for path in [
+        "/admin/audit?page=x",
+        "/admin/audit?page=0",
+        "/admin/audit?page=5000000000",
+        "/admin/audit?action=bogus",
+        "/admin/audit?action=gate.nope",
+        "/admin/audit?site=bogus",
+    ] {
+        let response = get(&app, Some("ada"), path).await;
+        assert_eq!(response.status, 200, "{path}: {}", response.text());
+        let view = page(&response);
+        assert_eq!(view["view"], "resource.index", "{path}");
+        assert_eq!(
+            view["props"]["data"]["rows"]["total"], all_total,
+            "{path}: an ignored filter keeps every row"
+        );
+    }
+    for path in [
+        "/admin/users?page=x",
+        "/admin/trash?page=x",
+        "/admin/trash?group=bogus",
+    ] {
+        let response = get(&app, Some("ada"), path).await;
+        assert_eq!(response.status, 200, "{path}: {}", response.text());
+        assert_eq!(page(&response)["view"], "resource.index", "{path}");
+    }
+
+    let valid = get(
+        &app,
+        Some("ada"),
+        "/admin/audit?page=1&action=created&site=demo-en&actor_type=person",
+    )
+    .await;
+    assert_eq!(valid.status, 200, "{}", valid.text());
+    let valid_view = page(&valid);
+    assert_eq!(valid_view["view"], "resource.index");
+    assert_eq!(
+        valid_view["props"]["data"]["rows"]["total"], 2,
+        "a valid filter narrows the rows"
+    );
+
+    let trash = get(
+        &app,
+        Some("ada"),
+        "/admin/trash?page=1&kind=asset&group=demo",
+    )
+    .await;
+    assert_eq!(trash.status, 200, "{}", trash.text());
+    assert_eq!(page(&trash)["view"], "resource.index");
+
+    // An audit code of a registered extension is a valid filter value.
+    let extension = crate::schemas::mini_note_ext::build().await;
+    let response = get(
+        &extension,
+        Some("mia"),
+        "/admin/audit?page=1&action=gate.report_filed",
+    )
+    .await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    assert_eq!(page(&response)["view"], "resource.index");
+}
+
+#[laravel::test]
 async fn ac_ares_20_audit_actor_list_lists_users_by_name_then_their_tokens() {
     let app = TestApp::fixture(Fixture::Ux).await;
     let contract: Value = serde_json::from_str(

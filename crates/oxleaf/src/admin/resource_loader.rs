@@ -300,10 +300,11 @@ async fn index_rows(scope: &Scope<'_, '_>, table: &Table) -> Result<Value, Error
     {
         input["q"] = json!(q);
     }
-    if let Some(page) = request.query("page") {
-        input["page"] = page
-            .parse::<u64>()
-            .map_or_else(|_| json!(page), |page| json!(page));
+    if let Some(page) = request
+        .query("page")
+        .and_then(|page| page.parse::<std::num::NonZeroU32>().ok())
+    {
+        input["page"] = json!(page.get());
     }
     if let Some((keys, default)) = &table.sort {
         let wanted = request.query("sort").filter(|sort| {
@@ -314,7 +315,7 @@ async fn index_rows(scope: &Scope<'_, '_>, table: &Table) -> Result<Value, Error
     }
     for filter in &table.filters {
         if let Some(value) = request.query(filter.key)
-            && accepts(filter, value)
+            && accepts(scope, filter, value)
         {
             input[filter.input_key()] = typed(filter.value, value);
         }
@@ -372,19 +373,26 @@ pub(crate) fn value_type(schema: Option<&Value>, key: &str) -> &'static str {
     }
 }
 
-/// Whether a filter takes a query value: one of its fixed options, an RFC 3339 instant for a date
-/// filter, any value for the other option sources.
-fn accepts(filter: &Filter, value: &str) -> bool {
-    match filter.kind {
-        FilterKind::DateFrom | FilterKind::DateTo => {
-            value.parse::<laravel::time::Timestamp>().is_ok()
-        }
-        _ => match &filter.options {
-            Some(Options::Fixed(items)) => items
-                .iter()
-                .any(|(option, _)| !option.is_empty() && *option == value),
-            _ => true,
-        },
+/// Whether a filter takes a query value: one of its fixed options, a wire value of its enumeration
+/// family, an audit code (core or extension), an existing site or site group, an RFC 3339 instant
+/// for a date filter, or any value for a filter whose options come from a read.
+fn accepts(scope: &Scope<'_, '_>, filter: &Filter, value: &str) -> bool {
+    if matches!(filter.kind, FilterKind::DateFrom | FilterKind::DateTo) {
+        return value.parse::<laravel::time::Timestamp>().is_ok();
+    }
+    match &filter.options {
+        Some(Options::Fixed(items)) => items
+            .iter()
+            .any(|(option, _)| !option.is_empty() && *option == value),
+        Some(Options::Enum(family)) => describe::enum_values(family)
+            .iter()
+            .any(|wire| wire.as_str() == Some(value)),
+        Some(Options::AuditCodes) => value.parse::<crate::audit::AuditCode>().is_ok_and(|code| {
+            code.is_core() || scope.cx.runtime.extensions.knows_audit_code(value)
+        }),
+        Some(Options::Sites) => scope.cx.runtime.sites.site(value).is_some(),
+        Some(Options::SiteGroups) => scope.cx.runtime.sites.group(value).is_some(),
+        Some(Options::Read { .. }) | None => true,
     }
 }
 

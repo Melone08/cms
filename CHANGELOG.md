@@ -4,6 +4,12 @@ What changes for people who use Oxleaf, newest first. The crates and the npm pac
 version. The notes of the alpha versions are on
 [GitHub](https://github.com/oxleaf/cms/releases).
 
+## Unreleased
+
+### Admin
+
+- A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error.
+
 ## 0.1.0-beta.3
 
 This beta moves Oxleaf to Laravel Rust 0.7 and fixes ways to lose edits in the admin.
