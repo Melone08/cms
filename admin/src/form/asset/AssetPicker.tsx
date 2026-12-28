@@ -379,6 +379,8 @@ function PickerBody({
               onSelect={(next) => {
                 setFolder(next);
                 setFolderMenu(false);
+                // This read searches for the typed text too; the waiting one has the old folder.
+                clearTimeout(timer.current);
                 void load({ ...filters, folder: next }, 1, false);
               }}
             />
@@ -392,6 +394,7 @@ function PickerBody({
             options={typeOptions}
             onValueChange={(next) => {
               setType(next);
+              clearTimeout(timer.current);
               void load({ ...filters, type: next }, 1, false);
             }}
           />

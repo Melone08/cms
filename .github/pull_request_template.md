@@ -19,7 +19,7 @@ prior agreement in an issue labelled status/accepted is closed.
 ## How you tested it
 
 <!--
-The commands you ran from CONTRIBUTING.md. A bug fix adds a test that fails without the fix.
+The commands you ran from CONTRIBUTING.md. CONTRIBUTING.md also says when a fix needs a test.
 For a change in the admin, add a screenshot or a short recording.
 -->
 
@@ -30,4 +30,5 @@ For a change in the admin, add a screenshot or a short recording.
 ## Checklist
 
 - [ ] The checks in CONTRIBUTING.md pass.
+- [ ] `CHANGELOG.md` has a line under `Unreleased`, if people who use Oxleaf notice this change.
 - [ ] I understand every line of this change, and I wrote this description myself.

@@ -210,8 +210,10 @@ function BackupBanner({ form }: { form: LeafForm }) {
 /** The guard of a dirty form, rendered beside it. */
 function Guard({ form, title }: { form: LeafForm; title: string }) {
   const dirty = useFormState(form, (state) => state.dirty);
-  return useUnsavedGuard(dirty, title, () => {
-    form.discardChanges();
+  return useUnsavedGuard(dirty, title, {
+    onDiscard: () => {
+      form.discardChanges();
+    },
   });
 }
 

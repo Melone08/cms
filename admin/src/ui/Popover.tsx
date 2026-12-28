@@ -17,7 +17,7 @@ export function Popover({
     <Base.Root>
       <Base.Trigger render={trigger} />
       <Base.Portal>
-        <Base.Positioner sideOffset={8} className="z-20">
+        <Base.Positioner sideOffset={8} className="z-40">
           <Base.Popup className="border border-border-default bg-surface-raised p-4 text-text shadow-overlay">
             {title === undefined ? null : (
               <Base.Title className="text-base font-semibold">{title}</Base.Title>
@@ -74,7 +74,7 @@ export function AnchoredPopover({
           anchor={anchor}
           sideOffset={8}
           align={align}
-          className={sheet ? SHEET_POSITION : "z-30"}
+          className={sheet ? SHEET_POSITION : "z-40"}
         >
           <Base.Popup
             {...(initialFocus === undefined

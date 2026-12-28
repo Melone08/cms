@@ -125,6 +125,9 @@ function FilterControl({
   const label = textOf(filter.label, scope);
   const value = query[filter.key] ?? "";
   const [found, setFound] = useState<unknown>(null);
+  /** The text of a combobox whose answer is still to come. */
+  const [searching, setSearching] = useState<string | null>(null);
+  const search = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -168,7 +171,14 @@ function FilterControl({
       return (
         <Combobox
           label={label}
-          options={choices}
+          // Until the answer is there, only the options that match: Enter picks the first one.
+          options={
+            searching === null
+              ? choices
+              : choices.filter((option) =>
+                  option.label.toLowerCase().includes(searching.trim().toLowerCase()),
+                )
+          }
           value={choices.find((option) => option.value === value) ?? null}
           onValueChange={(next) => {
             onChange(next?.value ?? "");
@@ -178,11 +188,21 @@ function FilterControl({
             : {
                 onInputValueChange: (text: string) => {
                   if (timer.current !== null) clearTimeout(timer.current);
+                  const mine = (search.current += 1);
+                  setSearching(text);
                   timer.current = setTimeout(() => {
                     timer.current = null;
                     void data
                       .readByName(read.name, { ...resolveInput(read.input, scope), q: text })
-                      .then(setFound, () => undefined);
+                      .then(
+                        (answer) => {
+                          // An older answer never replaces a newer one.
+                          if (search.current !== mine) return;
+                          setFound(answer);
+                          setSearching(null);
+                        },
+                        () => undefined,
+                      );
                   }, PICKER_SEARCH_DEBOUNCE_MS);
                 },
               })}

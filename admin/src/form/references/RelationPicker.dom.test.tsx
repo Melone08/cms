@@ -1,11 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { AdminError } from "../../data/errors";
+import { contentTypeOf } from "../../data/schema";
 import { setMessages } from "../../i18n";
 import english from "../../i18n/locales/en.json";
 import { createDataStub, type Answer } from "../../../tests/stubs/data";
 import { FormProviders } from "../../../tests/stubs/providers";
+import { uxSchema } from "../../../tests/ux";
 import { RelationPicker, type RelationPickerProps } from "./RelationPicker";
 
 beforeAll(() => {
@@ -134,4 +136,58 @@ test("a picker of several types names the type of each row and filters by it", a
   await user.click(await screen.findByRole("option", { name: "Article" }));
   await screen.findByRole("option", { name: "Product" });
   expect(asked).toEqual([["category", "article"], ["article"]]);
+});
+
+test("the create slide-over keeps the picker out of reach and asks before it closes", async () => {
+  const type = contentTypeOf(uxSchema, "category");
+  if (type === null) throw new Error("category");
+  const onClose = vi.fn();
+  const onPick = vi.fn();
+  const data = createDataStub({
+    leaf_search: () => Promise.resolve({ items: [hit("Product")], total: 1, page: 1 }),
+  });
+  render(
+    <FormProviders data={data}>
+      {/* The classes that place both layers; the stylesheet is not loaded here. */}
+      <style>{".fixed { position: fixed } .inset-0 { inset: 0 } .z-40 { z-index: 40 }"}</style>
+      <RelationPicker
+        open
+        onClose={onClose}
+        title="Choose category"
+        site="demo-en"
+        contentTypes={["category"]}
+        multiple={false}
+        selected={[]}
+        self={null}
+        capacity={null}
+        onPick={onPick}
+        create={{ type, parent: null }}
+      />
+    </FormProviders>,
+  );
+  const user = userEvent.setup();
+  const option = await screen.findByRole("option", { name: "Product" });
+  await user.click(screen.getByRole("button", { name: "Create new category" }));
+  const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
+  const title = within(slideOver).getByRole("textbox", { name: "Title" });
+  await user.type(title, "Seasonal");
+
+  // The slide-over itself may lie over the option here, so look at what is beneath it.
+  const { left, top, width, height } = option.getBoundingClientRect();
+  const beneath = document
+    .elementsFromPoint(left + width / 2, top + height / 2)
+    .find((element) => !slideOver.contains(element));
+  expect(beneath).toBeDefined();
+  expect(option.closest("[role=dialog]")?.contains(beneath as Element)).toBe(false);
+
+  await user.click(beneath as Element);
+  const ask = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+  await user.click(within(ask).getByRole("button", { name: "Keep editing" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(title);
+  });
+  expect((title as HTMLInputElement).value).toBe("Seasonal");
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onPick).not.toHaveBeenCalled();
 });

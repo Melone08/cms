@@ -249,9 +249,8 @@ test("AC-MOVE-07 moving a page back replaces its redirect", async ({ page }) => 
   const dialog = await startMove(page, "Team", "About us");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await dialog.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Team moved. 1 redirect created." }),
-  ).toHaveCount(1);
+  // The first move's toast has the same text, so the closed dialog tells the second one is done.
+  await expect(dialog).toHaveCount(0);
   await expect(item(page, "Team")).toHaveAttribute("aria-level", "3");
 
   await page.goto("/admin/sites/demo-en/redirects");

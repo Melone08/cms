@@ -41,8 +41,9 @@ Issues are not for feature requests or support questions.
   (`fix/…`, `feature/…` or `chore/…`), and open your pull request against `main`.
 - A pull request lands with a merge commit once CI is green and a maintainer has approved it. Only
   the maintainers merge.
-- Releases are [SemVer](https://semver.org) tags on `main`: `v0.1.0-beta.2`, then
-  `v0.1.0`. The crates and the npm packages share one version.
+- Releases are [SemVer](https://semver.org) tags on `main`: `v0.1.0-beta.3`, then
+  `v0.1.0`. The crates and the npm packages share one version. The section of a version in
+  [CHANGELOG.md](CHANGELOG.md) becomes its release notes.
 
 ## Set up
 
@@ -92,7 +93,9 @@ a production-like build. You do not need to.
 
 ## Tests
 
-- A bug fix adds a test that fails without the fix.
+- Test a bug fix when the bug could lose data, open a security hole or easily come back. One short
+  test of what the user sees is enough. A small fix needs none.
+- Extend an existing test before you add one, and do not test the same path twice.
 - A performance change shows its numbers in the pull request.
 - Put a new test next to the closest existing test. A maintainer may move or rename it when your
   change lands.
@@ -104,6 +107,8 @@ agent.
 
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org), with the area
   in brackets: `fix(admin): keep the form when a tab switches`, `perf(content): …`, `docs: …`.
+- When people who use Oxleaf notice your change, add one short line under `Unreleased` in
+  [CHANGELOG.md](CHANGELOG.md): what changes for them, not how the code does it.
 - Write the pull request description yourself: what changes, why, and how you tested it.
 - A maintainer may land your pull request from their own machine after the full checks. Your
   commits keep your name.

@@ -90,7 +90,8 @@ export function MoveDialog({
   const [parent, setParent] = useState<TreeLeaf | null>(start?.parent ?? null);
   const [position, setPosition] = useState<Position>(start?.position ?? "last");
   const [found, setFound] = useState<readonly TreeLeaf[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  /** The text whose answer is still to come. */
+  const [searching, setSearching] = useState<string | null>(null);
   const [searchFailure, setSearchFailure] = useState<{ query: string; error: unknown } | null>(
     null,
   );
@@ -142,7 +143,11 @@ export function MoveDialog({
     return isUnderData(row.path) === isUnderData(leaf.path);
   };
 
-  const source = found ?? candidates;
+  // Until the answer is there, only the rows that match the text: Enter picks the first one.
+  const matches = (row: TreeLeaf): boolean =>
+    searching === null ||
+    `${row.title}\n${row.path ?? ""}`.toLowerCase().includes(searching.toLowerCase());
+  const source = (found ?? candidates).filter(matches);
   const options: ComboboxOption[] = source.filter(mayParent).map((row) => ({
     value: row.leaf,
     label: row.title === "" ? t("common.untitled") : row.title,
@@ -152,7 +157,7 @@ export function MoveDialog({
   const runSearch = (query: string) => {
     const seq = ++searchSeq.current;
     setSearchFailure(null);
-    setSearching(true);
+    setSearching(query);
     data
       .read("tree_list", { site, panel, q: query, per_page: 50, move_of: leaf.leaf })
       .then((page) => {
@@ -166,7 +171,7 @@ export function MoveDialog({
         setSearchFailure({ query, error });
       })
       .finally(() => {
-        if (seq === searchSeq.current) setSearching(false);
+        if (seq === searchSeq.current) setSearching(null);
       });
   };
   const search = (text: string) => {
@@ -176,11 +181,11 @@ export function MoveDialog({
     setSearchFailure(null);
     const query = text.trim();
     if (query === "" || (parent !== null && query === parent.title)) {
-      setSearching(false);
+      setSearching(null);
       setFound(null);
       return;
     }
-    setSearching(true);
+    setSearching(query);
     timer.current = setTimeout(() => {
       runSearch(query);
     }, PICKER_SEARCH_DEBOUNCE_MS);
@@ -341,7 +346,7 @@ export function MoveDialog({
             label={t("move.parent")}
             options={options}
             value={selected}
-            busy={searching}
+            busy={searching !== null}
             inputRef={parentRef}
             emptyText={
               searchFailure !== null ? (
@@ -353,7 +358,7 @@ export function MoveDialog({
                     runSearch(searchFailure.query);
                   }}
                 />
-              ) : searching ? null : (
+              ) : searching !== null ? null : (
                 t("move.noOptions")
               )
             }

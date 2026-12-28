@@ -49,7 +49,7 @@ on npm. [oxleaf.dev](https://oxleaf.dev) runs on Oxleaf. [ROADMAP.md](ROADMAP.md
 contains and what comes after it, and [VISION.md](VISION.md) what Oxleaf is and will not become.
 
 A new beta can still change APIs, so pin an exact version. The
-[release notes](https://github.com/oxleaf/cms/releases) say how to upgrade.
+[changelog](CHANGELOG.md) says how to upgrade.
 
 The `0.0.x` packages on crates.io and npm are name placeholders that only print links to the
 project.

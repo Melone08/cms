@@ -416,3 +416,15 @@ test.each(["failure", "result"])(
     expect(screen.queryByRole("alert")).toBeNull();
   },
 );
+
+test("while a parent search runs, Enter picks no page that does not match the text", async () => {
+  const { user, field } = await searchParent("abo", () => deferred().promise);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "About us/about",
+  ]);
+  await user.clear(field);
+  await user.type(field, "News");
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  await user.keyboard("{Enter}");
+  expect(field).toHaveProperty("value", "News");
+});

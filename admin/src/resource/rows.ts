@@ -52,11 +52,12 @@ export interface TableRows {
 
 /**
  * Reads `read` with `input` whenever the input changes or `reload` runs; `null` reads nothing.
- * Only the newest read's answer is kept.
+ * With `refresh` it also reads again when that value changes. Only the newest read's answer is kept.
  */
 export function useTableRows(
   read: string,
   input: Readonly<Record<string, unknown>> | null,
+  refresh?: unknown,
 ): TableRows {
   const data = useData();
   const [answer, setAnswer] = useState<{ rows: Rows | null; failure: unknown }>({
@@ -65,8 +66,11 @@ export function useTableRows(
   });
   const [reloads, setReloads] = useState(0);
   const key = input === null ? null : JSON.stringify(input);
-  // A new request for a new input and for each reload.
-  const request = useMemo(() => (key === null ? null : { key, reloads }), [key, reloads]);
+  // A new request for a new input, for each reload and for each new `refresh`.
+  const request = useMemo(
+    () => (key === null ? null : { key, reloads, refresh }),
+    [key, reloads, refresh],
+  );
   useEffect(() => {
     if (request === null) return undefined;
     let current = true;

@@ -72,6 +72,12 @@ export function Combobox({
             id={id}
             placeholder={placeholder}
             onKeyDown={(event) => {
+              // Without an option to choose, Enter would clear the text and close the popup.
+              if (event.key === "Enter" && options.length === 0) {
+                event.preventDefault();
+                event.preventBaseUIHandler();
+                return;
+              }
               // The popup is a portal: without this, Tab skips it and closes it.
               const button = emptyRef.current?.querySelector("button");
               if (event.key !== "Tab" || event.shiftKey || !button) return;
