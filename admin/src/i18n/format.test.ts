@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import {
   formatDate,
+  formatDateShort,
   formatDateTime,
   formatDateTimeRecent,
   formatDimensions,
@@ -38,6 +39,9 @@ test("a recent date names today and leaves out the current year", () => {
   expect(formatDateTimeRecent("2026-12-07T23:30:00Z", options)).toBe("today, 00:30");
   expect(formatDateTimeRecent("2026-12-03T13:25:00Z", options)).toBe("3 Dec, 14:25");
   expect(formatDateTimeRecent("2025-12-08T09:00:00Z", options)).toBe("8 Dec 2025, 10:00");
+  expect(formatDateShort(today, options.now, options.tz)).toBe("8 Dec");
+  // Already the next year in Amsterdam.
+  expect(formatDateShort("2026-12-31T23:30:00Z", options.now, options.tz)).toBe("1 Jan 2027");
   setMessages("nl", dutch);
   expect(formatDateTimeRecent(today, { ...options, standalone: true })).toBe("Vandaag, 10:00");
 });

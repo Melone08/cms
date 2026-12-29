@@ -3,6 +3,7 @@ import { Circle, CircleSlash, Clock, Contrast, type LucideIcon } from "lucide-re
 import { t, tEnum } from "../i18n";
 import { formatDateTime, formatDateTimeShort } from "../i18n/format";
 import { Icon } from "./Icon";
+import { Tooltip } from "./Tooltip";
 
 export type Status = "draft" | "published" | "changed" | "scheduled" | "disabled";
 
@@ -47,9 +48,8 @@ export function StatusBadge({
   const text = tEnum("status", status);
   const date = status === "scheduled" ? scheduledFor : null;
   const full = date === null ? null : t("status.scheduledFor", { date: formatDateTime(date) });
-  return (
+  const badge = (
     <span
-      title={full ?? undefined}
       className={clsx(
         "inline-flex h-[22px] w-fit shrink-0 items-center gap-[5px] rounded-sm border border-current px-[7px] text-xs font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:stroke-2",
         look.className,
@@ -70,4 +70,5 @@ export function StatusBadge({
       )}
     </span>
   );
+  return full === null ? badge : <Tooltip text={full} trigger={badge} />;
 }

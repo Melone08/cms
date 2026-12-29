@@ -62,6 +62,13 @@ export function formatDate(iso: string, tz?: string): string {
   return dateTime({ dateStyle: "medium" }, tz).format(new Date(iso));
 }
 
+/** "8 Dec" / "8 dec", with the year when it is not the year of `now`. */
+export function formatDateShort(iso: string, now: Date = new Date(), tz?: string): string {
+  const year = dateTime({ year: "numeric" }, tz);
+  if (year.format(new Date(iso)) !== year.format(now)) return formatDate(iso, tz);
+  return dateTime({ day: "numeric", month: "short" }, tz).format(new Date(iso));
+}
+
 /** "13:00". */
 export function formatTime(iso: string, tz?: string): string {
   return dateTime({ timeStyle: "short" }, tz).format(new Date(iso));

@@ -433,7 +433,12 @@ test("AC-LIST-19 a scheduled item shows its date in the badge", async ({ page, r
   });
   await loginAs(page, "ada");
   await page.goto(NEWS);
-  const badge = row(page, "Hello Oxleaf").getByTitle("Scheduled · 28 Dec 2026, 12:00");
-  await expect(badge.getByText("28 Dec, 12:00", { exact: true })).toBeVisible();
-  await expect(badge.getByText("Scheduled · 28 Dec 2026, 12:00")).toHaveCount(1);
+  const hello = row(page, "Hello Oxleaf");
+  const date = hello.getByText("28 Dec, 12:00", { exact: true });
+  await expect(date).toBeVisible();
+  // For assistive technology in the badge, and for a pointer in its tooltip.
+  const full = page.getByText("Scheduled · 28 Dec 2026, 12:00", { exact: true });
+  await expect(full).toHaveCount(1);
+  await date.hover();
+  await expect(full).toHaveCount(2);
 });

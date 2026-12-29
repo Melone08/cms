@@ -53,14 +53,13 @@ test("a status badge with a text id shows its text in the element of that id, on
   expect(container.firstElementChild?.textContent).toBe("Draft");
 });
 
-/** What a badge with a date shows, and what it tells assistive technology and the tooltip. */
+/** What a badge with a date shows, and what it tells assistive technology. */
 function dated(date: string | null, status: Status = "scheduled") {
   const { container, unmount } = render(<StatusBadge status={status} scheduledFor={date} />);
   const element = container.firstElementChild as HTMLElement;
   const seen = {
     shown: element.querySelector('[aria-hidden="true"]:not(svg)')?.textContent,
     spoken: element.querySelector(".sr-only")?.textContent,
-    tooltip: element.title,
     text: element.textContent,
   };
   unmount();
@@ -72,7 +71,6 @@ test("AC-ATHEME-12 a scheduled badge shows its date and keeps the word and the f
   const now = dated("2026-12-28T12:00:00");
   expect(now.shown).toBe("28 Dec, 12:00");
   expect(now.spoken).toBe("Scheduled · 28 Dec 2026, 12:00");
-  expect(now.tooltip).toBe("Scheduled · 28 Dec 2026, 12:00");
   // Another year than this one shows.
   expect(dated("2027-01-02T12:00:00").shown).toBe("2 Jan 2027, 12:00");
   // Without a date, and for another status that has one, the word stands.

@@ -29,7 +29,7 @@ import {
   type FieldDescription,
 } from "../data/schema";
 import { useSession } from "../data/session";
-import { formatDate, formatDateTime, formatNumber } from "../i18n/format";
+import { formatDate, formatDateShort, formatDateTime, formatNumber } from "../i18n/format";
 import { pickLabel, t, useLanguage, type Language } from "../i18n";
 import { RAIL, useMediaQuery } from "../lib/media";
 import { PICKER_SEARCH_DEBOUNCE_MS } from "../lib/timing";
@@ -43,6 +43,7 @@ import { Select, type SelectOption } from "../ui/Select";
 import { SortHeader } from "../ui/SortHeader";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import { Table, Td, Th } from "../ui/Table";
+import { Tooltip } from "../ui/Tooltip";
 
 /** One row of `leaf_list`. */
 interface ListRow {
@@ -173,6 +174,33 @@ const TABLET_COLUMNS = 4;
 const PHONE_CELL = "max-md:block max-md:h-auto max-md:border-0 max-md:p-0";
 const PHONE_ROW =
   "max-md:relative max-md:grid max-md:min-h-[70px] max-md:grid-cols-[2.25rem_auto_minmax(0,1fr)_1.5rem] max-md:content-center max-md:items-center max-md:gap-y-[5px] max-md:border-b max-md:border-border-default max-md:px-1 max-md:py-2.5";
+
+/**
+ * When a leaf goes offline: the icon of "Unpublish" and the day, beside the status badge, so the
+ * row keeps its height; below 1024 px the icon alone, so the other columns keep their room.
+ * Assistive technology and the tooltip get the sentence with the time, which a phone shows on a
+ * line of its own.
+ */
+function UnpublishDate({ date }: { date: string }) {
+  const full = t("status.unpublishes", { date: formatDateTime(date) });
+  return (
+    <Tooltip
+      text={full}
+      trigger={
+        <span className="text-xs whitespace-nowrap text-muted md:relative md:-m-2 md:p-2 max-md:col-span-2 max-md:col-start-2 max-md:row-start-3">
+          <span className="md:sr-only">{full}</span>
+          <span
+            aria-hidden="true"
+            className="flex items-center gap-1 max-md:hidden [&>svg]:size-3.5"
+          >
+            <Icon icon={EyeOff} name="eye-off" />
+            <span className="max-lg:hidden">{formatDateShort(date)}</span>
+          </span>
+        </span>
+      }
+    />
+  );
+}
 
 /** The view `panel.list`: one content type under one path, with search, filters and paging. */
 export default function View({ props }: ViewProps) {
@@ -658,16 +686,17 @@ export default function View({ props }: ViewProps) {
                                   narrow(column) && "md:max-lg:hidden",
                                 )}
                               >
-                                <span className="flex max-md:col-start-2 max-md:row-start-2 max-md:pr-2">
-                                  <StatusBadge status={row.status} scheduledFor={row.publish_at} />
-                                </span>
-                                {row.unpublish_at !== null ? (
-                                  <span className="block text-xs text-muted max-md:col-span-2 max-md:col-start-2 max-md:row-start-3">
-                                    {t("status.unpublishes", {
-                                      date: formatDateTime(row.unpublish_at),
-                                    })}
+                                <span className="flex items-center gap-2.5 max-md:contents">
+                                  <span className="flex max-md:col-start-2 max-md:row-start-2 max-md:pr-2">
+                                    <StatusBadge
+                                      status={row.status}
+                                      scheduledFor={row.publish_at}
+                                    />
                                   </span>
-                                ) : null}
+                                  {row.unpublish_at !== null ? (
+                                    <UnpublishDate date={row.unpublish_at} />
+                                  ) : null}
+                                </span>
                               </Td>
                             );
                           }
