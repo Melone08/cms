@@ -171,6 +171,8 @@ function attributes(props: Wiring): Record<string, string> {
   const out: Record<string, string> = {
     id: props.id,
     role: "textbox",
+    // The box around the toolbar and the text shows the focus.
+    "data-focus": "caret",
     "aria-multiline": "true",
     "aria-labelledby": `${props.id}-label`,
     class:
@@ -534,7 +536,7 @@ export default function RichTextEditor(props: RichTextEditorProps) {
   return (
     <div
       className={clsx(
-        "flex flex-col rounded-md border has-[[role=textbox]:focus-visible]:border-focus has-[[role=textbox]:focus-visible]:shadow-[0_0_0_4px_var(--color-accent-subtle)] has-[[role=textbox]:focus-visible]:outline-2 has-[[role=textbox]:focus-visible]:-outline-offset-1 has-[[role=textbox]:focus-visible]:outline-focus",
+        "flex flex-col rounded-md border has-[[role=textbox]:focus-visible]:border-focus has-[[role=textbox]:focus-visible]:shadow-[0_0_0_4px_var(--color-accent-subtle)]",
         props.disabled ? "bg-surface-sunken" : "bg-surface",
         props.invalid ? "border-danger" : "border-border-strong",
       )}

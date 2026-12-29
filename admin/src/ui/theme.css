@@ -229,7 +229,8 @@ body {
   box-shadow: 0 0 0 4px var(--color-accent-subtle);
 }
 
-/* An input whose caret marks focus draws no ring: the command palette's search row. */
+/* Where the caret marks focus there is no ring: the command palette's search row, and rich text,
+   whose box takes the focus colour and the halo instead. */
 [data-focus="caret"]:focus-visible {
   outline: none;
 }
