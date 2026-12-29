@@ -29,6 +29,7 @@ pub(crate) async fn load(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, E
         .map_err(|_| Error::internal())?;
     let (described, kind) = resolve_screen(&descriptions, request)?;
     let resource = &described.resource;
+    let trash = described.namespace.is_none() && resource.name == "trash";
     let summary = cx.summary().await;
     if !describe::may_see(resource, summary) {
         return Err(denied(
@@ -64,12 +65,15 @@ pub(crate) async fn load(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, E
                 return Err(not_found("resource", &described.handle()));
             };
             if scope.wants("rows") {
-                data.insert("rows".into(), index_rows(&scope, table).await?);
+                let mut rows = index_rows(&scope, table).await?;
+                if trash {
+                    localize_trash_rows(cx, &mut rows).await?;
+                }
+                data.insert("rows".into(), rows);
             }
             // "Empty trash" states and is disabled by the whole trash, which it removes whatever the
             // filters show (admin-resources.md 14); only its holders see the button.
-            if described.namespace.is_none()
-                && resource.name == "trash"
+            if trash
                 && scope.wants(TRASH_TOTAL)
                 && describe::holds(
                     &Permission::Capability(Capability::TrashEmpty),
@@ -181,6 +185,41 @@ pub(crate) async fn load(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, E
     props.insert("resource".into(), json!(described.handle()));
     props.insert("data".into(), Value::Object(data));
     Ok(view(view_name, props))
+}
+
+/// Gives the trash table each leaf's title on the user's last used site when they may still access
+/// it. Items without one keep the label from `trash_list`, whose answer stays independent of the
+/// admin's current site.
+async fn localize_trash_rows(cx: &LoadCx, rows: &mut Value) -> Result<(), Error> {
+    let session = cx.read("session_get", json!({})).await?;
+    let Some(site) = session["ui_state"]["last_site"].as_str() else {
+        return Ok(());
+    };
+    if !cx
+        .summary()
+        .await
+        .sites
+        .iter()
+        .any(|entry| entry.site == site)
+    {
+        return Ok(());
+    }
+    let items = rows
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(Error::internal)?;
+    for item in items {
+        let title = item
+            .get("titles")
+            .and_then(|titles| titles.get(site))
+            .and_then(Value::as_str)
+            .filter(|title| !title.is_empty())
+            .map(str::to_owned);
+        if let Some(title) = title {
+            item["label"] = Value::String(title);
+        }
+    }
+    Ok(())
 }
 
 /// The resource and the view a screen shows: an extension's by its path parameters, a core one by
