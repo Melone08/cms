@@ -135,8 +135,8 @@ test("AC-STARTER-18 the administrator signs in and sees the starter kit's panels
 }) => {
   await page.goto("/admin/login");
   await page.getByLabel("Email").fill("admin@oxleaf.test");
-  await page.getByLabel("Password").fill(FIXTURE_PASSWORD);
-  await page.getByLabel("Password").press("Enter");
+  await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/admin\/sites\//);
 
   await page.goto("/admin/sites/en/panels/pages");

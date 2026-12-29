@@ -1,24 +1,29 @@
 import { useSelector } from "@tanstack/react-form";
-import { AlertCircle } from "lucide-react";
-import type { ReactNode } from "react";
 import { t, tMessage } from "../i18n";
-import { Icon } from "../ui/Icon";
+import { FieldError } from "../ui/FieldError";
 import { argsOf, controlId } from "./Field";
 import { isVisible, useFormState, type LeafForm } from "./model";
 import { isSlugPath } from "./paths";
 import { SLUG_PATH } from "./types";
 import { INPUT } from "./fields/styles";
 
+const pathOf = (parentPath: string, slug: string) =>
+  `${parentPath === "/" ? "" : parentPath}/${slug}`;
+
+/** The path the slug gives, where the slug itself is not in view. */
+export function SlugPath({ form, parentPath }: { form: LeafForm; parentPath: string }) {
+  const slug = useSelector(form.api.store, (state) => state.values.slug);
+  return <p className="min-w-0 truncate text-base text-text">{pathOf(parentPath, slug)}</p>;
+}
+
 /**
- * The slug of a routable leaf on this site, with its problems and the resulting path; `action`
- * sits at the end of the path's row.
+ * The slug of a routable leaf on this site, with its problems and the resulting path.
  */
 export function SlugField({
   form,
   parentPath,
   disabled,
   idPrefix = "",
-  action,
   clash,
 }: {
   form: LeafForm;
@@ -27,7 +32,6 @@ export function SlugField({
   /** The path of the parent on this site, for the resulting path; `null` hides it. */
   parentPath: string | null;
   disabled: boolean;
-  action?: ReactNode;
   clash?: { slug: string; route: string } | undefined;
 }) {
   const id = controlId(SLUG_PATH, idPrefix);
@@ -43,7 +47,7 @@ export function SlugField({
   const describedBy = [errors.length > 0 && `${id}-error`, warning && `${id}-route`]
     .filter(Boolean)
     .join(" ");
-  const path = parentPath === null ? null : `${parentPath === "/" ? "" : parentPath}/${slug}`;
+  const path = parentPath === null ? null : pathOf(parentPath, slug);
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-base font-medium text-text">
@@ -67,10 +71,7 @@ export function SlugField({
       {errors.length === 0 ? null : (
         <div id={`${id}-error`}>
           {errors.map((message) => (
-            <p key={message} className="flex items-center gap-1 text-sm text-danger">
-              <Icon icon={AlertCircle} name="alert-circle" />
-              {message}
-            </p>
+            <FieldError key={message}>{message}</FieldError>
           ))}
         </div>
       )}
@@ -79,12 +80,7 @@ export function SlugField({
           {t("leaf.routeClash", { route: warning })}
         </p>
       )}
-      {path === null && action === undefined ? null : (
-        <div className="mt-1.5 flex min-h-6 items-center gap-1.5">
-          {path === null ? null : <p className="min-w-0 text-sm break-all text-muted">{path}</p>}
-          {action === undefined ? null : <span className="ml-auto shrink-0">{action}</span>}
-        </div>
-      )}
+      {path === null ? null : <p className="mt-1.5 text-sm break-all text-muted">{path}</p>}
     </div>
   );
 }

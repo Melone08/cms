@@ -111,18 +111,23 @@ test("AC-FIELD-07 a select keeps its choice across a save and a reload", async (
   await expect(page.getByRole("combobox", { name: "Format" })).toHaveText("Long read");
 });
 
-test("AC-FIELD-08 a multi-select is a group of checkboxes", async ({ page }) => {
+test("AC-FIELD-08 a multi-select shows a chip per choice", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, HELLO, "Hello Oxleaf");
-  const tags = page.getByRole("group", { name: "Tags" });
-  await expect(tags.getByRole("checkbox", { name: "News" })).toBeChecked();
+  const tags = page.getByRole("combobox", { name: "Tags" });
+  await expect(tags).toHaveText("News");
 
-  await tags.getByRole("checkbox", { name: "Event" }).click();
+  await tags.press("Enter");
+  const guide = page.getByRole("option", { name: "Guide" });
+  await expect(page.getByRole("option", { name: "News" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("option", { name: "Event" }).click();
+  await expect(guide).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("Escape");
 
-  await expect(tags.getByRole("checkbox", { name: "News" })).toBeChecked();
-  await expect(tags.getByRole("checkbox", { name: "Event" })).toBeChecked();
-  await expect(tags.getByRole("checkbox", { name: "Update" })).not.toBeChecked();
-  await expect(tags.getByRole("checkbox", { name: "Guide" })).not.toBeChecked();
+  await expect(tags).toHaveText("News, Event");
+  await expect(tags).toBeFocused();
+  await page.getByRole("button", { name: "Remove News" }).click();
+  await expect(tags).toHaveText("Event");
 });
 
 test("AC-FIELD-09 Mod+B makes the selected word bold", async ({ page }) => {
@@ -284,13 +289,14 @@ test("AC-FIELD-12 an internal link in rich text is a reference that blocks delet
     .getByRole("toolbar", { name: "Formatting for Body" })
     .getByRole("button", { name: "Link" })
     .click();
-  const popover = page.getByRole("dialog", { name: "Link" });
-  await popover.getByRole("radio", { name: "Page" }).click();
-  await popover.getByRole("button", { name: "Choose page" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add link" });
+  await expect(dialog.getByRole("textbox", { name: "Link text" })).toHaveValue("Welcome");
+  await dialog.getByRole("radio", { name: "Page" }).click();
+  await dialog.getByRole("button", { name: "Choose page" }).click();
   const picker = page.getByRole("dialog", { name: "Choose page" });
   await picker.getByRole("searchbox", { name: "Search" }).fill("contact");
   await picker.getByRole("option", { name: "Contact" }).click();
-  await popover.getByRole("button", { name: "Apply" }).click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
 
   await expect(body.locator("a", { hasText: "Welcome" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+S");
@@ -299,8 +305,8 @@ test("AC-FIELD-12 an internal link in rich text is a reference that blocks delet
   await openEditor(page, `/admin/sites/demo-en/leaves/${ids["leaf.contact"]}`, "Contact");
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Contact can't be deleted" });
-  await expect(dialog.getByRole("link", { name: "Hello Oxleaf · English · Body" })).toBeVisible();
+  const refused = page.getByRole("alertdialog", { name: "Contact can't be deleted" });
+  await expect(refused.getByRole("link", { name: "Hello Oxleaf · English · Body" })).toBeVisible();
 });
 
 test("AC-FIELD-05 a date and time is entered in the browser's time zone and stored in UTC", async ({
@@ -349,4 +355,25 @@ test("AC-FIELD-14 a translator sees shared fields marked and locked", async ({ p
   await expect(category.getByText(help)).toBeVisible();
   await expect(page.getByLabel("Publicatiedatum")).toBeDisabled();
   await expect(page.getByRole("textbox", { name: "Titel" })).toBeEditable();
+});
+
+test("AC-FIELD-26 half fields share a row where the form is wide enough", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openEditor(page, `/admin/sites/demo-en/leaves/${ids["leaf.helloOxleaf"]}`, "Hello Oxleaf");
+  const date = page.locator('[data-field="published_at"]');
+  const category = page.getByRole("group", { name: "Category", exact: true });
+  const tops = async () => [
+    (await date.boundingBox())?.y ?? 0,
+    (await category.boundingBox())?.y ?? 0,
+  ];
+
+  const [left, right] = await tops();
+  expect(right).toBe(left);
+  // A shared field has a globe, which the end of the form explains.
+  await expect(date.locator('[data-icon="globe"]')).toBeVisible();
+  await expect(page.getByText("Shared with all sites in Oxleaf Demo.").last()).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [above, below] = await tops();
+  expect(below).toBeGreaterThan(above ?? 0);
 });

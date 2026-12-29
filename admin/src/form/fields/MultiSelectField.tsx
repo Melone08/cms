@@ -1,5 +1,5 @@
-import { pickLabel, useLanguage } from "../../i18n";
-import { Checkbox } from "../../ui/Checkbox";
+import { pickLabel, t, useLanguage } from "../../i18n";
+import { MultiSelect } from "../../ui/MultiSelect";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
 
@@ -8,39 +8,36 @@ interface Option {
   label: { en: string } & Partial<Record<string, string>>;
 }
 
-/** Multi-select: one checkbox per option; writes the chosen values in the declared order. */
+/** Multi-select: a chip per chosen option; writes the chosen values in the declared order. */
 export function MultiSelectField(props: FieldProps) {
   useRenderProbe(props.name, "MultiSelectField");
   const { value, setValue } = useFieldValue(props);
   const control = useControlProps(props);
   const language = useLanguage();
-  const options = (props.field.options["options"] as readonly Option[] | undefined) ?? [];
-  const chosen = Array.isArray(value) ? (value as readonly unknown[]) : [];
+  const options = ((props.field.options["options"] as readonly Option[] | undefined) ?? []).map(
+    (option) => ({ value: option.value, label: pickLabel(option.label, language) }),
+  );
   return (
-    <div
+    <MultiSelect
       id={props.id}
-      className="flex flex-col gap-1.5"
-      onBlur={() => {
-        control.onBlur();
-      }}
-    >
-      {options.map((option) => (
-        <Checkbox
-          key={option.value}
-          checked={chosen.includes(option.value)}
-          disabled={control.disabled}
-          onCheckedChange={(checked) => {
-            const next = options
-              .map((candidate) => candidate.value)
-              .filter((candidate) =>
-                candidate === option.value ? checked : chosen.includes(candidate),
-              );
-            setValue(next);
-          }}
-        >
-          {pickLabel(option.label, language)}
-        </Checkbox>
-      ))}
-    </div>
+      labelledBy={`${props.id}-label`}
+      describedBy={control["aria-describedby"]}
+      invalid={control["aria-invalid"] === true}
+      required={control["aria-required"] === true}
+      value={
+        Array.isArray(value)
+          ? (value as unknown[]).filter((item): item is string => typeof item === "string")
+          : []
+      }
+      options={options}
+      placeholder={
+        control.disabled
+          ? t("field.noValue")
+          : t("field.select", { label: pickLabel(props.field.label, language) })
+      }
+      onValueChange={setValue}
+      onBlur={control.onBlur}
+      disabled={control.disabled}
+    />
   );
 }

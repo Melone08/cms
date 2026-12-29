@@ -1,27 +1,35 @@
-// The link editor of a link field and of rich text's "Link" popover: a radio group "Link type"
-// and the input of the selected type. Switching the type keeps the other types' inputs until the
+// The link editor of a link field and of rich text: the link type and the input of the selected type,
+// "Link text" and "Open in a new tab". Switching the type keeps the other types' inputs until the
 // editor unmounts; only the selected type's link is written.
 
-import { useMemo, useRef, useState } from "react";
-import { AssetThumb } from "../../app/AssetThumb";
+import { File, FileX, Image } from "lucide-react";
+import { typeIcon } from "../../app/navIcons";
+import { useMemo, useState } from "react";
 import { useSchema } from "../../data/schema";
 import { t, tMessage } from "../../i18n";
 import { equal } from "../../lib/equal";
-import { Button } from "../../ui/Button";
+import { RAIL, useMediaQuery } from "../../lib/media";
 import { Checkbox } from "../../ui/Checkbox";
+import { FieldError } from "../../ui/FieldError";
 import { RadioGroup } from "../../ui/RadioGroup";
+import { SelectControl } from "../../ui/SelectControl";
+import { afterPress } from "../../lib/press";
 import { AssetPicker } from "../asset/AssetPicker";
 import { useFormContext } from "../Field";
 import { INPUT } from "../fields/styles";
 import { useFormState } from "../model";
 import { assetSummaryOf } from "../refs";
-import { LINK_TYPES, markProblem, type LinkType } from "../validation/link";
+import { markProblem, type LinkType } from "../validation/link";
 import { trimBlank } from "../validation/rules";
-import { LeafRow } from "./LeafRow";
+import { LeafDetails, leafTitle } from "./LeafRow";
+import { ReferenceBox } from "./ReferenceBox";
 import { RelationPicker, type PickedLeaf } from "./RelationPicker";
 
 /** A link as a field stores it, or as a `link` mark's attributes (without `text`). */
 export type LinkValue = Record<string, unknown> & { type: LinkType };
+
+/** The link types in the order the editor offers them. */
+const TYPES: readonly LinkType[] = ["page", "url", "asset", "email", "phone"];
 
 interface Drafts {
   leaf: string | null;
@@ -102,7 +110,7 @@ export interface LinkEditorProps {
   /** Wiring of the selected type's input: the field's problems. */
   describedBy?: string;
   invalid?: boolean;
-  /** Shows the selected target's problem below its input after it lost focus (the popover). */
+  /** Shows the selected target's problem below its input after it lost focus (the dialog). */
   ownProblems?: boolean;
   /** Shows the selected target's problem now (an attempt to apply). */
   revealProblems?: boolean;
@@ -127,7 +135,7 @@ export function LinkEditor({
   const { form } = useFormContext();
   // A lookup can fill in the selected page or asset after the first render.
   useFormState(form, (state) => state.refsVersion);
-  const allowed = useMemo(() => LINK_TYPES.filter((type) => types.includes(type)), [types]);
+  const allowed = useMemo(() => TYPES.filter((type) => types.includes(type)), [types]);
   const initialType = (): LinkType => {
     const current =
       typeof value === "object" && value !== null
@@ -141,7 +149,7 @@ export function LinkEditor({
   const [picking, setPicking] = useState(false);
   // The value the inputs reflect: what the editor wrote last, or what came from outside.
   const [reflected, setReflected] = useState<unknown>(value);
-  const pickButton = useRef<HTMLButtonElement>(null);
+  const wide = useMediaQuery(RAIL);
 
   // A value replaced from outside (a restore, a newer version) resets the inputs.
   if (value !== reflected && !equal(value, reflected)) {
@@ -168,7 +176,9 @@ export function LinkEditor({
   };
 
   const leave = () => {
-    setBlurred(true);
+    afterPress(() => {
+      setBlurred(true);
+    });
     onBlur?.();
   };
 
@@ -177,17 +187,24 @@ export function LinkEditor({
     .map((candidate) => candidate.handle);
 
   const link = composeLink(type, drafts, false);
-  const problemKey =
-    ownProblems && (blurred || revealProblems) && link !== null
-      ? markProblem(link, schema?.schema.rich_text?.url_schemes ?? ["http", "https"])
-      : null;
+  const problemKey = !ownProblems
+    ? null
+    : link === null
+      ? revealProblems
+        ? "validation.required"
+        : null
+      : blurred || revealProblems
+        ? markProblem(link, schema?.schema.rich_text?.url_schemes ?? ["http", "https"])
+        : null;
   const problemId = `${id}-problem`;
+  const targetDescribedBy =
+    [describedBy, problemKey === null ? null : problemId].filter(Boolean).join(" ") || undefined;
+  const targetInvalid = invalid === true || problemKey !== null;
   const targetProps = {
     disabled,
     onBlur: leave,
-    "aria-describedby":
-      [describedBy, problemKey === null ? null : problemId].filter(Boolean).join(" ") || undefined,
-    "aria-invalid": invalid === true || problemKey !== null ? true : undefined,
+    "aria-describedby": targetDescribedBy,
+    "aria-invalid": targetInvalid ? true : undefined,
     className: INPUT,
   };
 
@@ -201,68 +218,163 @@ export function LinkEditor({
   const summary = drafts.leaf === null ? undefined : form.refs.leaves.get(drafts.leaf);
   const asset = drafts.asset === null ? undefined : form.refs.assets.get(drafts.asset);
 
+  const targetId = `${id}-target`;
+  // A page's suffix has a problem of its own; the page itself is what is missing.
+  const boxInvalid = invalid === true || (problemKey !== null && link === null);
+  const typeOptions = allowed.map((option) => ({
+    value: option,
+    label: t(`link.type.${option}`),
+  }));
+  const chooseType = (next: LinkType) => {
+    setType(next);
+    emit(next, drafts);
+  };
+
   return (
-    <div id={id} tabIndex={-1} className="flex flex-col gap-3">
-      <RadioGroup
-        label={t("link.typeLabel")}
-        value={type}
-        disabled={disabled}
-        options={allowed.map((option) => ({ value: option, label: t(`link.type.${option}`) }))}
-        onValueChange={(next) => {
-          setType(next);
-          emit(next, drafts);
-        }}
-      />
-      {type === "page" ? (
-        drafts.leaf === null ? (
-          <div>
-            <Button
-              ref={pickButton}
-              disabled={disabled}
-              onClick={() => {
-                setPicking(true);
+    <div id={id} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+      {allowed.length < 2 ? null : wide || allowed.length < 4 ? (
+        <RadioGroup
+          variant="segmented"
+          wide={!targetOnly}
+          label={t("link.typeLabel")}
+          value={type}
+          disabled={disabled}
+          options={typeOptions}
+          onValueChange={chooseType}
+        />
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <label
+            id={`${id}-type-label`}
+            htmlFor={`${id}-type`}
+            className="text-base font-medium text-text"
+          >
+            {t("link.typeLabel")}
+          </label>
+          <SelectControl
+            id={`${id}-type`}
+            labelledBy={`${id}-type-label`}
+            value={type}
+            options={typeOptions}
+            disabled={disabled}
+            wide
+            onValueChange={(next) => {
+              const option = allowed.find((candidate) => candidate === next);
+              if (option !== undefined) chooseType(option);
+            }}
+          />
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5 empty:hidden">
+        {type === "page" ? (
+          <ReferenceBox
+            id={targetId}
+            icon={summary === null ? FileX : typeIcon(schema, summary?.content_type)}
+            title={drafts.leaf === null ? null : leafTitle(drafts.leaf, summary)}
+            placeholder={t("link.choosePage")}
+            disabled={disabled}
+            invalid={boxInvalid}
+            describedBy={targetDescribedBy}
+            onOpen={() => {
+              setPicking(true);
+            }}
+            onRemove={() => {
+              change({ leaf: null });
+            }}
+            onBlur={leave}
+            below={
+              drafts.leaf === null ? null : (
+                <LeafDetails
+                  summary={summary}
+                  schema={form.schema}
+                  site={form.site}
+                  showType={false}
+                />
+              )
+            }
+          />
+        ) : null}
+        {type === "asset" ? (
+          <ReferenceBox
+            id={targetId}
+            icon={asset === null ? FileX : asset?.kind === "image" ? Image : File}
+            title={
+              drafts.asset === null
+                ? null
+                : asset === null
+                  ? t("relation.missing")
+                  : (asset?.filename ?? drafts.asset)
+            }
+            placeholder={t("link.chooseAsset")}
+            disabled={disabled}
+            invalid={boxInvalid}
+            describedBy={targetDescribedBy}
+            onOpen={() => {
+              setPicking(true);
+            }}
+            onRemove={() => {
+              change({ asset: null });
+            }}
+            onBlur={leave}
+          />
+        ) : null}
+        {type === "url" ? (
+          <>
+            <label htmlFor={targetId} className="text-base font-medium text-text">
+              {t("link.url")}
+            </label>
+            <input
+              id={targetId}
+              type="text"
+              inputMode="url"
+              value={drafts.url}
+              onChange={(event) => {
+                change({ url: event.target.value });
               }}
-              onBlur={leave}
-            >
-              {t("link.choosePage")}
-            </Button>
+              {...targetProps}
+            />
+          </>
+        ) : null}
+        {type === "email" ? (
+          <>
+            <label htmlFor={targetId} className="text-base font-medium text-text">
+              {t("link.email")}
+            </label>
+            <input
+              id={targetId}
+              type="email"
+              value={drafts.email}
+              onChange={(event) => {
+                change({ email: event.target.value });
+              }}
+              {...targetProps}
+            />
+          </>
+        ) : null}
+        {type === "phone" ? (
+          <>
+            <label htmlFor={targetId} className="text-base font-medium text-text">
+              {t("link.phone")}
+            </label>
+            <input
+              id={targetId}
+              type="tel"
+              value={drafts.phone}
+              onChange={(event) => {
+                change({ phone: event.target.value });
+              }}
+              {...targetProps}
+            />
+          </>
+        ) : null}
+        {problemKey !== null && !(type === "page" && link !== null) ? (
+          <div id={problemId}>
+            <FieldError>{tMessage(problemKey)}</FieldError>
           </div>
-        ) : (
-          <div className="flex items-center gap-2 rounded-md border border-border-default px-3 py-2">
-            <LeafRow
-              id={drafts.leaf}
-              summary={summary}
-              schema={form.schema}
-              site={form.site}
-              showType={false}
-            >
-              {disabled ? null : (
-                <>
-                  <Button
-                    ref={pickButton}
-                    variant="ghost"
-                    onClick={() => {
-                      setPicking(true);
-                    }}
-                  >
-                    {t("relation.change")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      change({ leaf: null });
-                    }}
-                  >
-                    {t("blocks.remove")}
-                  </Button>
-                </>
-              )}
-            </LeafRow>
-          </div>
-        )
-      ) : null}
+        ) : null}
+      </div>
       {type === "page" && drafts.leaf !== null && !targetOnly ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-suffix`} className="text-base font-medium text-text">
             {t("link.suffix")}
           </label>
@@ -276,119 +388,15 @@ export function LinkEditor({
             }}
             {...targetProps}
           />
-        </div>
-      ) : null}
-      {type === "asset" ? (
-        <div
-          className={
-            drafts.asset === null
-              ? "flex"
-              : "flex items-center gap-2 rounded-md border border-border-default px-3 py-2"
-          }
-        >
-          {asset ? (
-            <AssetThumb
-              url={asset.thumbnail_url}
-              kind={asset.kind}
-              alt=""
-              className="size-8 shrink-0 rounded-sm"
-            />
-          ) : null}
-          {drafts.asset === null ? null : (
-            <span className="min-w-0 flex-1 truncate" title={asset?.filename}>
-              {asset === null ? t("relation.missing") : (asset?.filename ?? drafts.asset)}
-            </span>
+          {problemKey === null ? null : (
+            <div id={problemId}>
+              <FieldError>{tMessage(problemKey)}</FieldError>
+            </div>
           )}
-          <Button
-            ref={pickButton}
-            variant={drafts.asset === null ? "secondary" : "ghost"}
-            disabled={disabled}
-            onClick={() => {
-              setPicking(true);
-            }}
-            onBlur={leave}
-          >
-            {drafts.asset === null ? t("link.chooseAsset") : t("relation.change")}
-          </Button>
-          {!disabled && drafts.asset !== null ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                change({ asset: null });
-              }}
-            >
-              {t("blocks.remove")}
-            </Button>
-          ) : null}
         </div>
       ) : null}
-      {type === "url" ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-url`} className="text-base font-medium text-text">
-            {t("link.url")}
-          </label>
-          <input
-            id={`${id}-url`}
-            type="text"
-            inputMode="url"
-            value={drafts.url}
-            onChange={(event) => {
-              change({ url: event.target.value });
-            }}
-            {...targetProps}
-          />
-        </div>
-      ) : null}
-      {!targetOnly && (type === "page" || type === "url" || type === "asset") ? (
-        <Checkbox
-          checked={drafts.newTab[type]}
-          disabled={disabled}
-          onCheckedChange={(checked) => {
-            change({ newTab: { ...drafts.newTab, [type]: checked } });
-          }}
-        >
-          {t("link.newTab")}
-        </Checkbox>
-      ) : null}
-      {type === "email" ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-email`} className="text-base font-medium text-text">
-            {t("link.email")}
-          </label>
-          <input
-            id={`${id}-email`}
-            type="email"
-            value={drafts.email}
-            onChange={(event) => {
-              change({ email: event.target.value });
-            }}
-            {...targetProps}
-          />
-        </div>
-      ) : null}
-      {type === "phone" ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-phone`} className="text-base font-medium text-text">
-            {t("link.phone")}
-          </label>
-          <input
-            id={`${id}-phone`}
-            type="tel"
-            value={drafts.phone}
-            onChange={(event) => {
-              change({ phone: event.target.value });
-            }}
-            {...targetProps}
-          />
-        </div>
-      ) : null}
-      {problemKey === null ? null : (
-        <p id={problemId} className="text-sm text-danger">
-          {tMessage(problemKey)}
-        </p>
-      )}
       {withText ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-text`} className="text-base font-medium text-text">
             {t("link.text")}
           </label>
@@ -404,6 +412,17 @@ export function LinkEditor({
             className={INPUT}
           />
         </div>
+      ) : null}
+      {!targetOnly && (type === "page" || type === "url" || type === "asset") ? (
+        <Checkbox
+          checked={drafts.newTab[type]}
+          disabled={disabled}
+          onCheckedChange={(checked) => {
+            change({ newTab: { ...drafts.newTab, [type]: checked } });
+          }}
+        >
+          {t("link.newTab")}
+        </Checkbox>
       ) : null}
       {type === "asset" ? (
         <AssetPicker
@@ -421,7 +440,7 @@ export function LinkEditor({
             form.addRefs({ assets: { [row.id]: assetSummaryOf(row, form.site) } });
             change({ asset: row.id });
           }}
-          finalFocus={() => pickButton.current}
+          finalFocus={() => document.getElementById(targetId)}
         />
       ) : null}
       <RelationPicker
@@ -437,7 +456,7 @@ export function LinkEditor({
         self={form.leaf}
         capacity={null}
         onPick={pick}
-        finalFocus={() => pickButton.current}
+        finalFocus={() => document.getElementById(targetId)}
       />
     </div>
   );

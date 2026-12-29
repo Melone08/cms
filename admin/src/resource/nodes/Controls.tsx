@@ -3,6 +3,7 @@
 // while its condition holds; the server authorizes every action again.
 
 import {
+  useEffect,
   useId,
   useImperativeHandle,
   useRef,
@@ -10,7 +11,9 @@ import {
   type ReactNode,
   type Ref as ReactRef,
 } from "react";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronRight, Copy, Ellipsis, Plus, type LucideIcon } from "lucide-react";
+import { clsx } from "clsx";
 import { useAdminRouter } from "../../app/adminRouter";
 import { useData } from "../../data/context";
 import { AdminError } from "../../data/errors";
@@ -20,15 +23,19 @@ import type { LeafForm } from "../../form/model";
 import { t } from "../../i18n";
 import { focusedElement } from "../../lib/focus";
 import { AlertDialog } from "../../ui/AlertDialog";
-import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { Banner } from "../../ui/Banner";
+import { Button, buttonClass } from "../../ui/Button";
+import { Dialog, type CloseReason } from "../../ui/Dialog";
+import { DialogActions } from "../../ui/DialogActions";
+import { FIELD } from "../../ui/field";
 import { Icon } from "../../ui/Icon";
-import { Menu } from "../../ui/Menu";
+import { Menu, type MenuItem } from "../../ui/Menu";
 import { useToasts } from "../../ui/Toast";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { showActionError } from "../errors";
 import { holds, memberAt, resolveInput, resolveRef, str, type RefScope } from "../refs";
-import { holdsPermission, textOf } from "../texts";
+import { controlLook, type ControlLook } from "../layout";
+import { hintOf, holdsPermission, saysNothing, textOf } from "../texts";
 import type { ControlJson, FormJson, ResourceJson, SuccessJson } from "../types";
 import { widgets } from "../widgets";
 import { ResourceForm, type RecordSource } from "./ResourceForm";
@@ -141,6 +148,8 @@ function FormDialog({
   onDone,
   onError,
   result,
+  onOutside,
+  finalFocus,
 }: {
   open: boolean;
   title: string;
@@ -156,12 +165,17 @@ function FormDialog({
   onError: (error: AdminError) => void;
   /** The show-once view that replaces the form after success. */
   result: ReactNode;
+  /** Whether a press outside the show-once view closes it. */
+  onOutside: () => boolean;
+  /** The button that opened it, wherever that stands now. */
+  finalFocus?: (() => HTMLElement | null) | undefined;
 }) {
   const formRef = useRef<LeafForm | null>(null);
   const [asking, setAsking] = useState(false);
   const keepRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
   const saving = useRef(false);
+  const body = useRef<HTMLDivElement>(null);
   // A form opened from a leaf slot sends the slot's value for the field whose input is the slot's
   // leaf or site input, which it does not render; a form without that field gets neither
   // (admin-resources.md 11.3), since an action input denies unknown members.
@@ -183,36 +197,50 @@ function FormDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) close();
+      onOpenChange={(next, reason: CloseReason) => {
+        if (next || (result !== null && reason === "outside" && !onOutside())) return;
+        close();
       }}
       title={title}
+      closeButton
+      {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
+      // The first field, not the close button before it.
+      initialFocus={() =>
+        body.current?.querySelector<HTMLElement>("input, select, textarea, button") ?? null
+      }
+      size={
+        result === null && form.fields.some((field) => field.widget === "scope_matrix")
+          ? "matrix"
+          : "md"
+      }
     >
-      {result ?? (
-        <ResourceForm
-          form={form}
-          resource={resource}
-          scope={scope}
-          input={{ ...input, ...fixed }}
-          hidden={Object.keys(fixed)}
-          record={record}
-          source={source ?? null}
-          idPrefix={idPrefix}
-          onForm={(made) => {
-            formRef.current = made;
-          }}
-          onSaving={(next) => {
-            saving.current = next;
-          }}
-          onDone={onDone}
-          onError={onError}
-          actions={
-            <Button type="button" variant="secondary" onClick={close}>
-              {t("common.cancel")}
-            </Button>
-          }
-        />
-      )}
+      <div ref={body}>
+        {result ?? (
+          <ResourceForm
+            form={form}
+            resource={resource}
+            scope={scope}
+            input={{ ...input, ...fixed }}
+            hidden={Object.keys(fixed)}
+            record={record}
+            source={source ?? null}
+            idPrefix={idPrefix}
+            onForm={(made) => {
+              formRef.current = made;
+            }}
+            onSaving={(next) => {
+              saving.current = next;
+            }}
+            onDone={onDone}
+            onError={onError}
+            actions={
+              <Button variant="secondary" onClick={close}>
+                {t("common.cancel")}
+              </Button>
+            }
+          />
+        )}
+      </div>
       {/* Inside the dialog, so that closing both returns focus to what opened the form. */}
       <AlertDialog
         open={asking}
@@ -253,43 +281,71 @@ function ShowOnceView({
   result,
   value,
   scope,
+  onCopied,
   onDone,
 }: {
   result: NonNullable<ControlJson["result"]>;
   value: string;
   scope: RefScope;
+  onCopied: () => void;
   onDone: () => void;
 }) {
   const toasts = useToasts();
   const fieldId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  // The submit button went with the form.
+  useEffect(() => {
+    copyRef.current?.focus();
+  }, []);
+  const hint = result.text === null ? null : hintOf(result.text);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      onCopied();
+      if (result.copied !== null) toasts.success(textOf(result.copied, scope));
+    } catch {
+      field.current?.select();
+      toasts.error(t("resource.copyFailed"));
+    }
+  };
   return (
-    <div className="flex flex-col gap-3">
-      {result.text === null ? null : <p>{textOf(result.text, scope)}</p>}
-      <label htmlFor={fieldId} className="font-medium">
-        {textOf(result.label, scope)}
-      </label>
-      <input
-        id={fieldId}
-        readOnly
-        value={value}
-        className="h-8 rounded-md border border-border-strong bg-surface-sunken px-2.5 font-mono"
-      />
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard.writeText(value).then(() => {
-              if (result.copied !== null) toasts.success(textOf(result.copied, scope));
-            });
+    <div className="flex flex-col gap-4">
+      {result.text === null ? null : (
+        <Banner tone="warning" title={textOf(result.text, scope)}>
+          {hint ?? undefined}
+        </Banner>
+      )}
+      <div className="flex flex-col gap-[7px]">
+        <label htmlFor={fieldId} className="text-base font-medium text-text">
+          {textOf(result.label, scope)}
+        </label>
+        <input
+          ref={field}
+          id={fieldId}
+          readOnly
+          value={value}
+          onFocus={(event) => {
+            event.target.select();
           }}
-        >
-          {textOf(result.copy, scope)}
-        </Button>
-        <Button type="button" variant="primary" onClick={onDone}>
+          className={`${FIELD} h-field w-full font-mono`}
+        />
+      </div>
+      <Button
+        ref={copyRef}
+        className="w-full"
+        onClick={() => {
+          void copy();
+        }}
+      >
+        <Icon icon={Copy} name="copy" />
+        {textOf(result.copy, scope)}
+      </Button>
+      <DialogActions>
+        <Button variant="primary" onClick={onDone}>
           {textOf(result.done, scope)}
         </Button>
-      </div>
+      </DialogActions>
     </div>
   );
 }
@@ -306,7 +362,14 @@ export interface ControlHostProps {
   /** The record of a detail, and where it comes from. */
   record?: unknown;
   source?: RecordSource | null;
-  buttonRef?: (element: HTMLButtonElement | null) => void;
+  /** Where the button stands: a screen's header, a part of a detail, or a row. */
+  place?: "header" | "part" | "row";
+  /** Where the button of a create control shows instead, while its dialogs stay here. */
+  createIn?: HTMLElement | null;
+  /** The one accented button of the screen. */
+  primary?: boolean;
+  /** The button of a row covers the row, on a phone. */
+  stretched?: boolean;
   handle?: ReactRef<ControlHandle>;
 }
 
@@ -322,6 +385,7 @@ export function ControlHost(props: ControlHostProps) {
   const [confirming, setConfirming] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [once, setOnce] = useState<ShowOnce | null>(null);
+  const copied = useRef(false);
   // The shown result, for the one dismissal that completes it.
   const onceRef = useRef<ShowOnce | null>(null);
   // Per instance: repeated controls with the same label (one per row) need their own ids.
@@ -329,6 +393,17 @@ export function ControlHost(props: ControlHostProps) {
   const [panelOpen, setPanelOpen] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // The first row takes the empty state away and with it the button there, which may have the
+  // focus: it goes on to the button in the header.
+  const createIn = props.createIn ?? null;
+  const wasIn = useRef(createIn);
+  useEffect(() => {
+    if (wasIn.current !== null && createIn === null && focusedElement() === null) {
+      buttonRef.current?.focus();
+    }
+    wasIn.current = createIn;
+  }, [createIn]);
   const state = controlState(control, scope, session, resource);
   const label = textOf(control.label, { ...scope, resource, schema });
   const textScope = { ...scope, resource, schema };
@@ -437,6 +512,7 @@ export function ControlHost(props: ControlHostProps) {
   const dismiss = () => {
     const shown = onceRef.current;
     onceRef.current = null;
+    copied.current = false;
     setOnce(null);
     setFormOpen(false);
     if (shown !== null) void after(control.success, shown.output, shown.input);
@@ -453,33 +529,46 @@ export function ControlHost(props: ControlHostProps) {
       ? undefined
       : t("resource.control", { label, title: props.rowTitle });
   const danger = control.confirm?.danger === true;
+  const place = props.place ?? "header";
+  const look = controlLook(control);
   // A control that creates a record: the create control, or a dispatch with a create form.
   const creates =
     control.kind === "create" || (control.kind === "dispatch" && control.form?.mode === "create");
+  const button = (
+    <ControlButton
+      control={control}
+      look={look}
+      place={place}
+      primary={props.primary === true || (creates && place === "header")}
+      creates={creates && place !== "row"}
+      stretched={props.stretched === true}
+      label={label}
+      name={accessibleName}
+      reasonId={state.reason === null ? undefined : reasonId}
+      onClick={activate}
+      buttonRef={buttonRef}
+    />
+  );
   return (
     <>
       {props.mode === "button" ? (
         known ? (
-          <Button
-            ref={props.buttonRef}
-            type="button"
-            // The create control of a screen's header is its primary action; a row's controls
-            // are ghost buttons (admin-visual.md 6).
-            variant={props.rowTitle !== undefined ? "ghost" : creates ? "primary" : "secondary"}
-            data-row-control={props.rowTitle === undefined ? undefined : ""}
-            aria-label={accessibleName}
-            aria-disabled={state.reason === null ? undefined : "true"}
-            aria-describedby={state.reason === null ? undefined : reasonId}
-            onClick={activate}
-          >
-            {creates && props.rowTitle === undefined ? <Icon icon={Plus} name="plus" /> : null}
-            {label}
-          </Button>
+          creates && createIn !== null ? (
+            createPortal(button, createIn)
+          ) : (
+            button
+          )
         ) : (
           <span>{t("resource.unsupported")}</span>
         )
       ) : null}
-      {state.reason === null ? null : <VisuallyHidden id={reasonId}>{state.reason}</VisuallyHidden>}
+      {state.reason === null ? null : place === "part" && props.mode === "button" ? (
+        <p id={reasonId} className="text-sm text-muted">
+          {state.reason}
+        </p>
+      ) : (
+        <VisuallyHidden id={reasonId}>{state.reason}</VisuallyHidden>
+      )}
       {control.confirm === null ? null : (
         <AlertDialog
           open={confirming}
@@ -487,7 +576,8 @@ export function ControlHost(props: ControlHostProps) {
             if (!next) setConfirming(false);
           }}
           title={textOf(control.confirm.title, textScope)}
-          {...(control.confirm.text === null
+          closeButton
+          {...(control.confirm.text === null || saysNothing(control.confirm.text, textScope)
             ? {}
             : { description: textOf(control.confirm.text, textScope) })}
           initialFocus={danger ? cancelRef : confirmRef}
@@ -519,7 +609,10 @@ export function ControlHost(props: ControlHostProps) {
       {form === null || !formOpen ? null : (
         <FormDialog
           open={formOpen}
-          title={formTitle}
+          title={
+            (once === null || control.result === null ? null : onceTitle(control.result)) ??
+            formTitle
+          }
           form={form}
           resource={resource}
           scope={scope}
@@ -544,6 +637,9 @@ export function ControlHost(props: ControlHostProps) {
           result={
             once === null || control.result === null ? null : (
               <ShowOnceView
+                onCopied={() => {
+                  copied.current = true;
+                }}
                 result={control.result}
                 value={once.value}
                 scope={textScope}
@@ -551,6 +647,9 @@ export function ControlHost(props: ControlHostProps) {
               />
             )
           }
+          // The value never shows again, so a press beside the dialog does not lose it.
+          onOutside={() => copied.current}
+          finalFocus={props.createIn === undefined ? undefined : () => buttonRef.current}
         />
       )}
       {control.kind === "panel" && control.widget === "audit_entry" && panelOpen ? (
@@ -564,10 +663,171 @@ export function ControlHost(props: ControlHostProps) {
   );
 }
 
+/** The title of a core show-once view, such as "Copy your token"; else the form's stays. */
+function onceTitle(result: NonNullable<ControlJson["result"]>): string | null {
+  return "key" in result.label && result.label.key === "tokens.token"
+    ? t("tokens.copyTitle")
+    : null;
+}
+
+/** The button of a control, in the look of its place. */
+function ControlButton({
+  control,
+  look,
+  place,
+  primary,
+  creates,
+  stretched,
+  label,
+  name,
+  reasonId,
+  onClick,
+  buttonRef,
+}: {
+  control: ControlJson;
+  look: ControlLook;
+  place: "header" | "part" | "row";
+  primary: boolean;
+  creates: boolean;
+  stretched: boolean;
+  label: string;
+  /** The accessible name, where it says more than the label. */
+  name: string | undefined;
+  reasonId: string | undefined;
+  onClick: () => void;
+  buttonRef?: ReactRef<HTMLButtonElement>;
+}) {
+  const row = place === "row";
+  const panel = control.kind === "panel";
+  const iconOnly = row && (panel || look.iconOnly);
+  const icon: LucideIcon | null = panel
+    ? ChevronRight
+    : creates
+      ? Plus
+      : row && !look.iconOnly && look.danger
+        ? null
+        : look.icon;
+  return (
+    <Button
+      ref={buttonRef}
+      // A row's controls are ghost buttons; the primary action of a screen is its only accent.
+      variant={row ? "ghost" : primary ? "primary" : "secondary"}
+      {...(row ? { "data-row-control": "" } : {})}
+      className={clsx(
+        row && "text-sm",
+        iconOnly && "w-control px-0!",
+        // The hover of a disabled button stays grey.
+        look.danger && !iconOnly && "not-aria-disabled:text-danger",
+        stretched && "static! after:absolute after:inset-0",
+      )}
+      aria-label={name}
+      title={iconOnly ? label : undefined}
+      aria-disabled={reasonId === undefined ? undefined : "true"}
+      aria-describedby={reasonId}
+      onClick={onClick}
+    >
+      {icon === null ? null : <Icon icon={icon} name={panel ? "chevron-right" : "control"} />}
+      {iconOnly ? null : label}
+    </Button>
+  );
+}
+
 /** The index path of a resource known only by its handle: a core one's or an extension's. */
 function pathOfHandle(handle: string): string {
   const dot = handle.indexOf(".");
   return dot === -1 ? `/${handle}` : `/${handle.slice(0, dot)}/${handle.slice(dot + 1)}`;
+}
+
+/** Controls as one menu button; their dialogs stand beside it, so they outlive the menu. */
+export function ControlMenu({
+  controls,
+  label,
+  title,
+  menuId,
+  button = null,
+  ...host
+}: {
+  controls: readonly ControlJson[];
+  /** The accessible name of the menu button. */
+  label: string;
+  /** The heading of the menu as a sheet, on a phone. */
+  title: string;
+  menuId: string;
+  /** The row's title: the one control shows as its own button, with this in its name. */
+  button?: string | null;
+} & Pick<ControlHostProps, "resource" | "scope" | "handlers" | "record" | "source">) {
+  const session = useSession();
+  const schema = useSchema();
+  const handles = useRef<(ControlHandle | null)[]>([]);
+  const { resource, scope } = host;
+  const [only] = controls;
+  const labelOf = (control: ControlJson) => textOf(control.label, { ...scope, resource, schema });
+  return (
+    <>
+      {button !== null && only !== undefined ? (
+        <ControlButton
+          control={only}
+          look={controlLook(only)}
+          place="row"
+          primary={false}
+          creates={false}
+          stretched={false}
+          label={labelOf(only)}
+          name={t("resource.control", { label: labelOf(only), title: button })}
+          reasonId={undefined}
+          onClick={() => {
+            handles.current[0]?.activate();
+          }}
+        />
+      ) : (
+        <Menu
+          label={label}
+          triggerId={menuId}
+          triggerClassName={buttonClass(
+            "ghost",
+            "w-control px-0! data-popup-open:bg-surface-sunken",
+          )}
+          trigger={<Icon icon={Ellipsis} name="more" size={20} />}
+          sheetTitle={title}
+          items={controls.map((control, index): MenuItem => {
+            const state = controlState(control, scope, session, resource);
+            const look = controlLook(control);
+            return {
+              label: labelOf(control),
+              ...(look.icon === null ? {} : { icon: look.icon }),
+              danger: look.danger,
+              disabled: state.reason !== null,
+              ...(state.reason === null ? {} : { description: state.reason }),
+              onSelect: () => {
+                handles.current[index]?.activate();
+              },
+            };
+          })}
+        />
+      )}
+      {controls.map((control, index) => (
+        <ControlHost
+          key={index}
+          {...host}
+          control={control}
+          mode="hidden"
+          handle={(handle: ControlHandle | null) => {
+            handles.current[index] = handle;
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+/** The controls of a row the user may see. */
+export function visibleControls(
+  controls: readonly ControlJson[],
+  scope: RefScope,
+  session: SessionData | null,
+  resource: ResourceJson,
+): ControlJson[] {
+  return controls.filter((control) => controlState(control, scope, session, resource).visible);
 }
 
 /** The controls of one row: one button, or a menu "Actions for {title}" for several. */
@@ -579,6 +839,7 @@ export function RowControls({
   handlers,
   menuId,
   source = null,
+  compact = false,
 }: {
   controls: readonly ControlJson[];
   resource: ResourceJson;
@@ -589,60 +850,69 @@ export function RowControls({
   menuId: string;
   /** Where an update form reads the row's record again after a conflict. */
   source?: RecordSource | null;
+  /** The row is one of a phone: a control may stand in a menu, and a panel opens from the row. */
+  compact?: boolean;
 }) {
-  const session = useSession();
-  const schema = useSchema();
-  const handles = useRef<(ControlHandle | null)[]>([]);
-  const visible = controls.filter(
-    (control) => controlState(control, scope, session, resource).visible,
-  );
-  if (visible.length === 0) return null;
-  if (visible.length === 1) {
-    const [control] = visible;
-    return control === undefined ? null : (
+  const visible = visibleControls(controls, scope, useSession(), resource);
+  const [only] = visible;
+  if (only === undefined) return null;
+  const host = { resource, scope, source, ...(handlers === undefined ? {} : { handlers }) };
+  const { menu } = controlLook(only);
+  if (visible.length === 1 && !menu) {
+    return (
       <ControlHost
-        control={control}
-        resource={resource}
-        scope={scope}
+        {...host}
+        control={only}
         mode="button"
+        place="row"
         rowTitle={rowTitle}
-        source={source}
-        {...(handlers === undefined ? {} : { handlers })}
+        stretched={compact && only.kind === "panel"}
       />
     );
   }
   return (
-    <>
-      <Menu
-        label={t("tree.actionsFor", { title: rowTitle })}
-        triggerId={menuId}
-        trigger={<Icon icon={MoreHorizontal} name="more" />}
-        items={visible.map((control, index) => {
-          const state = controlState(control, scope, session, resource);
-          return {
-            label: textOf(control.label, { ...scope, resource, schema }),
-            disabled: state.reason !== null,
-            ...(state.reason === null ? {} : { description: state.reason }),
-            onSelect: () => {
-              handles.current[index]?.activate();
-            },
-          };
-        })}
-      />
-      {visible.map((control, index) => (
+    <ControlMenu
+      {...host}
+      controls={visible}
+      label={t("tree.actionsFor", { title: rowTitle })}
+      title={rowTitle}
+      menuId={menuId}
+      // One control that is a button or a menu by the width: its dialog stays either way.
+      button={visible.length === 1 && !compact ? rowTitle : null}
+    />
+  );
+}
+
+/** The controls of a header, in the order of the description. */
+export function HeaderControls({
+  controls,
+  resource,
+  scope,
+  place = "header",
+  createIn = null,
+}: {
+  controls: readonly ControlJson[];
+  resource: ResourceJson;
+  scope: RefScope;
+  /** `part` for the header of a table that is only a part of its screen. */
+  place?: "header" | "part";
+  /** Shows the button of the create control there instead. */
+  createIn?: HTMLElement | null;
+}) {
+  if (controls.length === 0) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden">
+      {controls.map((control, index) => (
         <ControlHost
           key={index}
           control={control}
           resource={resource}
           scope={scope}
-          mode="hidden"
-          source={source}
-          {...(handlers === undefined ? {} : { handlers })}
-          handle={(handle: ControlHandle | null) => {
-            handles.current[index] = handle;
-          }}
+          mode="button"
+          place={place}
+          createIn={createIn}
         />
       ))}
-    </>
+    </div>
   );
 }

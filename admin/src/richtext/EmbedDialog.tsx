@@ -7,6 +7,8 @@ import { EmbedEditor } from "../form/references/EmbedEditor";
 import { t } from "../i18n";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { DialogActions } from "../ui/DialogActions";
+import { FieldError } from "../ui/FieldError";
 
 interface EmbedDialogProps {
   id: string;
@@ -26,7 +28,9 @@ export function EmbedDialog(props: EmbedDialogProps) {
       onOpenChange={(next) => {
         if (!next) props.onAnswer(null);
       }}
-      title={t("richtext.embed")}
+      title={props.current === null ? t("embed.insert") : t("embed.edit")}
+      size="wide"
+      closeButton
       initialFocus={() => document.getElementById(props.id)}
       finalFocus={props.finalFocus}
     >
@@ -51,12 +55,8 @@ function Body({ id, current, onAnswer }: EmbedDialogProps) {
         invalid={problem !== null}
         onLoading={setLoading}
       />
-      {problem === null ? null : (
-        <p id={`${id}-problem`} className="text-sm text-danger">
-          {problem}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
+      {problem === null ? null : <FieldError id={`${id}-problem`}>{problem}</FieldError>}
+      <DialogActions>
         <Button
           onClick={() => {
             onAnswer(null);
@@ -75,7 +75,7 @@ function Body({ id, current, onAnswer }: EmbedDialogProps) {
         >
           {current === null ? t("embed.insert") : t("link.apply")}
         </Button>
-      </div>
+      </DialogActions>
     </div>
   );
 }

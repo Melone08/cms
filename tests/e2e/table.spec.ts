@@ -95,48 +95,92 @@ test("AC-FIELD-24 rows move with the keyboard and with the pointer", async ({ pa
   await expect.poll(() => days(page)).toEqual(["Wednesday", "Tuesday", "Monday"]);
 });
 
-test(
-  "AC-FIELD-25 a narrow form scrolls the table, not the page",
-  { tag: "@narrow" },
-  async ({ page }) => {
-    await openSettings(page);
-    await addDays(page, ["Monday"]);
-    const scroller = page.getByRole("table", { name: "Opening hours" }).locator("..");
+test("AC-FIELD-25 a narrow form scrolls the table, not the page", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 768 });
+  await openSettings(page);
+  await addDays(page, ["Monday"]);
+  const scroller = page.getByRole("table", { name: "Opening hours" }).locator("..");
 
-    expect(await scroller.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true);
-    await page.getByRole("switch", { name: "Closed, row 1" }).focus();
-    await expect(page.getByRole("switch", { name: "Closed, row 1" })).toBeInViewport();
+  expect(await scroller.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.getByRole("switch", { name: "Closed, row 1" }).focus();
+  await expect(page.getByRole("switch", { name: "Closed, row 1" })).toBeInViewport();
 
-    // A drag that stays at the right edge does not scroll the table sideways.
-    await page.getByRole("button", { name: "Add opening hours" }).click();
-    await scroller.evaluate((node) => {
-      node.scrollLeft = 0;
-    });
-    const handle = await page.getByRole("button", { name: "Reorder row 1" }).boundingBox();
-    const box = await scroller.boundingBox();
-    if (handle === null || box === null) throw new Error("no table");
-    await page.mouse.move(handle.x + 8, handle.y + 8);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width - 4, handle.y + 60, { steps: 10 });
-    await page.waitForTimeout(500);
-    expect(await scroller.evaluate((node) => node.scrollLeft)).toBe(0);
-    await page.mouse.up();
-    await expect.poll(() => days(page)).toEqual(["", "Monday"]);
-    await page.getByRole("textbox", { name: "Day, row 1" }).fill("Sunday");
-    await save(page);
+  // A drag that stays at the right edge does not scroll the table sideways.
+  await page.getByRole("button", { name: "Add opening hours" }).click();
+  await scroller.evaluate((node) => {
+    node.scrollLeft = 0;
+  });
+  const handle = await page.getByRole("button", { name: "Reorder row 1" }).boundingBox();
+  const box = await scroller.boundingBox();
+  if (handle === null || box === null) throw new Error("no table");
+  await page.mouse.move(handle.x + 8, handle.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 4, handle.y + 60, { steps: 10 });
+  // The table would scroll a little on every frame: half a second of them.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let left = 30;
+        const tick = () => {
+          left -= 1;
+          if (left === 0) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  expect(await scroller.evaluate((node) => node.scrollLeft)).toBe(0);
+  await page.mouse.up();
+  await expect.poll(() => days(page)).toEqual(["", "Monday"]);
+  await page.getByRole("textbox", { name: "Day, row 1" }).fill("Sunday");
+  await save(page);
 
-    // A reader has no control in the table to focus: the table itself scrolls with the keyboard.
-    // The admin of `tess` is in Dutch.
-    await loginAs(page, "tess");
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: "Dag, rij 1" })).toBeDisabled();
-    const region = page.getByRole("region", { name: "Openingstijden" });
-    await region.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
-    await expectNoSeriousA11yViolations(page);
-  },
-);
+  // A reader has no control in the table to focus: the table itself scrolls with the keyboard.
+  // The admin of `tess` is in Dutch.
+  await loginAs(page, "tess");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Dag, rij 1" })).toBeDisabled();
+  const region = page.getByRole("region", { name: "Openingstijden" });
+  await region.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  await expectNoSeriousA11yViolations(page);
+});
+
+test("AC-FIELD-27 Enter goes down a column and adds a row after a filled last one", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const table = page.getByRole("table", { name: "Opening hours" });
+  await expect(table.getByRole("columnheader", { name: /^Day/ })).toBeVisible();
+  await expect(table.getByRole("rowheader")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add opening hours" }).click();
+  await page.keyboard.insertText("Monday");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Day, row 2" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(table.getByRole("rowheader")).toHaveCount(2);
+  await page.getByRole("textbox", { name: "Hours, row 1" }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Hours, row 2" })).toBeFocused();
+});
+
+test("AC-FIELD-28 on a phone the rows of a table are cards", async ({ page }) => {
+  await openSettings(page);
+  await addDays(page, ["Monday", "Tuesday"]);
+  await save(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const first = page.getByRole("group", { name: "Row 1: Monday" });
+  const second = page.getByRole("group", { name: "Row 2: Tuesday" });
+  await expect(first.getByRole("textbox", { name: "Day" })).toHaveValue("Monday");
+  await expect(second).toBeVisible();
+  await expect(second.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expectNoSeriousA11yViolations(page);
+});

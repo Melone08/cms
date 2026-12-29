@@ -102,13 +102,13 @@ test("the picker of a field that accepts images and videos lists those kinds onl
   const listbox = await screen.findByRole("listbox", { name: "Choose media" });
   const user = userEvent.setup();
 
-  await within(listbox).findByRole("option", { name: "photo-0.jpg" });
+  await within(listbox).findByRole("option", { name: /^photo-0\.jpg/ });
   expect(within(listbox).getAllByRole("option")).toHaveLength(48);
   await user.click(screen.getByRole("button", { name: "Show more" }));
-  await within(listbox).findByRole("option", { name: "clip-19.mp4" });
+  await within(listbox).findByRole("option", { name: /^clip-19\.mp4/ });
 
   expect(within(listbox).getAllByRole("option")).toHaveLength(50);
-  expect(within(listbox).queryByRole("option", { name: /\.pdf$/ })).toBeNull();
+  expect(within(listbox).queryByRole("option", { name: /\.pdf/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   const reads = data.calls.filter((call) => call.name === "asset_list");
   expect(reads.map((call) => call.input)).toEqual([
@@ -145,7 +145,7 @@ test("a failed read shows the error and Try again, never an empty library", asyn
 
   fail = false;
   await user.click(retry);
-  await screen.findByRole("option", { name: "photo-0.jpg" });
+  await screen.findByRole("option", { name: /^photo-0\.jpg/ });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("searchbox"));
 });
@@ -173,4 +173,44 @@ test("a refused read says so without Try again and reads the user's access again
   await screen.findByRole("alert");
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(data.calls.filter((call) => call.name === "session_get")).toHaveLength(1);
+});
+
+test("a folder is chosen from the menu, and a double click takes the asset", async () => {
+  const data = createDataStub({
+    asset_list: assetList,
+    folder_list: () =>
+      Promise.resolve({
+        items: [{ path: "images", name: "images", parent: "", asset_count: 1, folder_count: 0 }],
+      }),
+  });
+  const picked: string[] = [];
+  render(
+    <FormProviders data={data} session={createSessionStore(ADA)}>
+      <AssetPicker
+        open
+        onClose={() => {}}
+        title="Choose image"
+        site="demo-en"
+        accept={["image"]}
+        multiple={false}
+        capacity={null}
+        onPick={(assets) => {
+          picked.push(...assets.map((asset) => asset.filename));
+        }}
+      />
+    </FormProviders>,
+  );
+  const user = userEvent.setup();
+  expect(await screen.findByText("Images only")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Folder: All assets" }));
+  await user.click(await screen.findByText("images"));
+  await screen.findByRole("button", { name: "Folder: images" });
+  expect(screen.queryByRole("tree")).toBeNull();
+  expect(data.calls.filter((call) => call.name === "asset_list").at(-1)?.input).toMatchObject({
+    folder: "images",
+    type: "image",
+  });
+
+  await user.dblClick(await screen.findByRole("option", { name: /^photo-1\.jpg/ }));
+  expect(picked).toEqual(["photo-1.jpg"]);
 });

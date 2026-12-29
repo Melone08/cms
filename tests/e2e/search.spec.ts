@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, ids, loginAs, setFault, test } from "./fixture.ts";
+import { clearFaults, expect, ids, loginAs, setFault, test } from "./fixture.ts";
 
 const HELLO = `/admin/sites/demo-en/leaves/${ids["leaf.helloOxleaf"]}`;
 const ABOUT = `/admin/sites/demo-en/leaves/${ids["leaf.about"]}`;
@@ -37,7 +37,7 @@ async function openPalette(page: Page, name = "Search"): Promise<void> {
 /**
  * Types a query and waits until the palette's search for it has answered successfully: the
  * listbox is no longer busy and the palette shows no alert. A failed search ends the busy state
- * too, with the alert "Search is unavailable. Try again.", and lists no content, so a check that
+ * too, with the alert "Search is unavailable.", and lists no content, so a check that
  * an option is absent would otherwise also pass on a search that failed. `name` and `label` are
  * the palette's and the combobox's names, English by default.
  */
@@ -296,8 +296,13 @@ test("AC-SEARCH-14 a failed search says the search is unavailable", async ({ pag
 
   await combobox(page).fill("hello");
 
-  await expect(page.getByText("Search is unavailable. Try again.", { exact: true })).toBeVisible();
+  await expect(palette(page).getByRole("alert")).toContainText("Search is unavailable.");
   await expect(group(page, "Content").getByRole("option")).toHaveCount(0);
+
+  await clearFaults(request);
+  await palette(page).getByRole("button", { name: "Try again" }).click();
+  await expect(group(page, "Content").getByRole("option").first()).toContainText("Hello Oxleaf");
+  await expect(combobox(page)).toBeFocused();
 });
 
 test("AC-SEARCH-15 a panel-limited editor finds only the leaves of her panels", async ({

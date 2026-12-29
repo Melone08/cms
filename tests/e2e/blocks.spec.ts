@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, ids, loginAs, test } from "./fixture.ts";
+import { expect, expectNoSeriousA11yViolations, ids, loginAs, test } from "./fixture.ts";
 
 const ABOUT = `/admin/sites/demo-en/leaves/${ids["leaf.about"]}`;
 const ABOUT_NL = `/admin/sites/demo-nl/leaves/${ids["leaf.about"]}`;
@@ -84,7 +84,7 @@ test("AC-BLOCK-02 Add block lists the allowed types under their group headings, 
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
 
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
 
   const popover = page.getByRole("dialog", { name: "Add block" });
   await expect(popover.getByRole("searchbox", { name: "Filter blocks" })).toBeVisible();
@@ -108,7 +108,7 @@ test("AC-BLOCK-03 a filtered type is appended with Enter, expanded, with its fir
 }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
 
   await page.getByRole("searchbox", { name: "Filter blocks" }).fill("quo");
   await page.keyboard.press("Enter");
@@ -391,7 +391,7 @@ test("AC-BLOCK-17 a block copied on one leaf is pasted on another and saved", as
   await page.getByRole("menuitem", { name: "Copy" }).click();
 
   await openEditor(page, SERVICES, "Services");
-  await blocksField(page).getByRole("button", { name: "Paste block" }).first().click();
+  await blocksField(page).getByRole("button", { name: "Paste block" }).last().click();
 
   await expect(block(page, QUOTE)).toBeVisible();
   await expectOrder(page, ["Quote: Quality first.", QUOTE]);
@@ -479,7 +479,7 @@ async function addFieldlessGallery(page: Page): Promise<Locator> {
     await route.fulfill({ response, json });
   });
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
   await page.getByRole("option", { name: "Gallery", exact: true }).click();
   return block(page, "Gallery");
 }
@@ -524,10 +524,95 @@ test("AC-BLOCK-25 a block with empty fields can still be collapsed and expanded"
 }) => {
   await loginAs(page, "ada");
   await openEditor(page, ABOUT, "About us");
-  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).first().click();
+  await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
   await page.getByRole("option", { name: "Quote", exact: true }).click();
   const added = block(page, "Quote: Quote");
   await added.getByRole("button", { name: "Collapse Quote" }).click();
   await added.getByRole("button", { name: "Expand Quote" }).click();
   await expect(added.getByRole("textbox", { name: "Quote" })).toHaveValue("");
+});
+
+test("AC-BLOCK-26 one button folds every block, and says what it does next", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openEditor(page, ABOUT, "About us");
+  const field = blocksField(page);
+  await expect(field.getByRole("button", { name: "Expand all" })).toHaveCount(0);
+
+  for (const label of ["Hero", "Text", "Columns", "Quote", "Call to action"]) {
+    await field
+      .getByRole("button", { name: `Collapse ${label}`, exact: true })
+      .first()
+      .click();
+  }
+  const expand = field.getByRole("button", { name: "Expand all" });
+  await expect(expand).toBeVisible();
+  await expect(field.getByRole("button", { name: "Collapse all" })).toHaveCount(0);
+  await expand.click();
+
+  await expect(field.getByRole("button", { name: "Collapse all" }).first()).toBeVisible();
+  await expect(
+    block(page, HERO).getByRole("textbox", { name: "Heading", exact: true }),
+  ).toBeVisible();
+});
+
+test("AC-BLOCK-27 a copied block is pasted below the block whose menu is used", async ({
+  page,
+}) => {
+  await loginAs(page, "ada");
+  await openEditor(page, ABOUT, "About us");
+  await expect(page.getByRole("button", { name: "Paste block" })).toHaveCount(0);
+  const actions = (name: string, label: string) =>
+    block(page, name).getByRole("button", { name: `Actions for ${label}` });
+
+  await actions(QUOTE, "Quote").click();
+  await expect(page.getByRole("menuitem", { name: "Paste block" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Copy" }).click();
+  await actions(HERO, "Hero").click();
+  await page.getByRole("menuitem", { name: "Paste block" }).click();
+
+  await expect(block(page, QUOTE)).toHaveCount(2);
+  const tops = await block(page, QUOTE).evaluateAll((all) =>
+    all.map((element) => element.getBoundingClientRect().top),
+  );
+  const text = await block(page, TEXT).boundingBox();
+  expect(tops[0]).toBeLessThan(text?.y ?? 0);
+  expect(tops[1]).toBeGreaterThan(text?.y ?? 0);
+  // Where the type is not allowed, the item says why.
+  await actions("Column: Column one", "Column").click();
+  await expect(page.getByRole("menuitem", { name: "Paste block" })).toHaveAccessibleDescription(
+    "Quote isn't allowed here.",
+  );
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("AC-BLOCK-28 the blocks fit, are chosen from a sheet and dragged by their handle", async ({
+    page,
+  }) => {
+    await loginAs(page, "ada");
+    await openEditor(page, ABOUT, "About us");
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await expectNoSeriousA11yViolations(page);
+
+    // The browser leaves a touch on the handle to the drag, and scrolls for one beside it.
+    const handle = block(page, HERO).getByRole("button", { name: "Reorder Hero" });
+    await expect(handle).toHaveCSS("touch-action", "none");
+
+    await blocksField(page).getByRole("button", { name: "Add block", exact: true }).last().click();
+    const sheet = page.getByRole("dialog", { name: "Add block" });
+    const box = await sheet.boundingBox();
+    expect(box?.width).toBe(390);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(844);
+    await expect(sheet.getByText("Add block")).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await sheet.getByRole("option", { name: "Quote" }).click();
+
+    await expect(sheet).toHaveCount(0);
+    await expect(blocksField(page).getByText("6 of 80", { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Quote" }).last()).toBeFocused();
+  });
 });

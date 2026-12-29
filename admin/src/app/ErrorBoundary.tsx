@@ -1,5 +1,10 @@
+import { RefreshCw } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { t } from "../i18n";
+import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import { ScreenError } from "./LoadError";
 
 interface Props {
   children: ReactNode;
@@ -10,7 +15,7 @@ interface State {
   attempt: number;
 }
 
-/** Catches a rendering error of the screen: shows `error.crash` and "Try again", which remounts it. */
+/** Catches a rendering error of the screen: shows the crash screen, whose "Try again" remounts it. */
 export class ErrorBoundary extends Component<Props, State> {
   override state: State = { failed: false, attempt: 0 };
 
@@ -40,16 +45,40 @@ function ErrorBoundaryChild({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** The crash screen: the text of `error.crash`, with "Try again" when it can remount. */
+function ReloadButton() {
+  return (
+    <Button
+      onClick={() => {
+        window.location.reload();
+      }}
+    >
+      <Icon icon={RefreshCw} name="refresh-cw" />
+      {t("error.reload")}
+    </Button>
+  );
+}
+
+/** The crash screen: "Reload page", and "Try again" when it can remount the screen. */
 export function Crash({ onRetry }: { onRetry?: () => void }) {
   return (
-    <div role="alert">
-      <p>{t("error.crash")}</p>
+    <ScreenError title={t("error.crashTitle")} text={t("error.crashText")}>
+      <ReloadButton />
       {onRetry === undefined ? null : (
-        <button type="button" onClick={onRetry}>
+        <Button variant="link" onClick={onRetry}>
           {t("common.tryAgain")}
-        </button>
+        </Button>
       )}
+    </ScreenError>
+  );
+}
+
+/** The same in the place of the header, above a screen that did load. */
+export function HeaderCrash() {
+  return (
+    <div className="p-gutter pb-0">
+      <Banner tone="danger" title={t("error.crashTitle")} actions={<ReloadButton />}>
+        {t("error.crashText")}
+      </Banner>
     </div>
   );
 }

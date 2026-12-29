@@ -20,9 +20,53 @@ export function formatDateTime(iso: string, tz?: string): string {
   return dateTime({ dateStyle: "medium", timeStyle: "short" }, tz).format(new Date(iso));
 }
 
+/** "8 Dec, 10:00" / "8 dec, 10:00"; with the year when that is not the year of `now`. */
+export function formatDateTimeShort(iso: string, now: Date = new Date(), tz?: string): string {
+  const year = dateTime({ year: "numeric" }, tz);
+  if (year.format(new Date(iso)) !== year.format(now)) return formatDateTime(iso, tz);
+  return dateTime(
+    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+    tz,
+  ).format(new Date(iso));
+}
+
+/**
+ * "today, 10:00" / "vandaag, 10:00" on the day of `now`, and as `formatDateTimeShort` before and
+ * after it. `standalone` starts it with a capital, for a date that does not follow other words;
+ * `yesterday` also names the day before, as in a table of recent dates.
+ */
+export function formatDateTimeRecent(
+  iso: string,
+  {
+    standalone = false,
+    yesterday = false,
+    now = new Date(),
+    tz,
+  }: { standalone?: boolean; yesterday?: boolean; now?: Date; tz?: string | undefined } = {},
+): string {
+  const day = dateTime({ dateStyle: "short" }, tz);
+  const at = day.format(new Date(iso));
+  const before = new Date(now);
+  before.setDate(before.getDate() - 1);
+  const days = at === day.format(now) ? 0 : yesterday && at === day.format(before) ? -1 : null;
+  if (days === null) return formatDateTimeShort(iso, now, tz);
+  const today = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(days, "day");
+  const word = standalone
+    ? `${today.charAt(0).toLocaleUpperCase(locale())}${today.slice(1)}`
+    : today;
+  return `${word}, ${formatTime(iso, tz)}`;
+}
+
 /** "8 Dec 2026" / "8 dec 2026". */
 export function formatDate(iso: string, tz?: string): string {
   return dateTime({ dateStyle: "medium" }, tz).format(new Date(iso));
+}
+
+/** "8 Dec" / "8 dec", with the year when it is not the year of `now`. */
+export function formatDateShort(iso: string, now: Date = new Date(), tz?: string): string {
+  const year = dateTime({ year: "numeric" }, tz);
+  if (year.format(new Date(iso)) !== year.format(now)) return formatDate(iso, tz);
+  return dateTime({ day: "numeric", month: "short" }, tz).format(new Date(iso));
 }
 
 /** "13:00". */

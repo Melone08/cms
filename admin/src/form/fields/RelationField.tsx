@@ -1,43 +1,22 @@
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { GripVertical, MoreHorizontal } from "lucide-react";
-import { useRef, useState } from "react";
+import { FileX, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { mayInPanel } from "../../app/access";
 import { addPlace } from "../../app/addPlace";
 import { useAdminRouter } from "../../app/adminRouter";
+import { typeIcon } from "../../app/navIcons";
 import { contentTypeOf, panelSections, siteOf, type SchemaDescription } from "../../data/schema";
 import { useSession, type SessionData } from "../../data/session";
 import { pickLabel, t, useLanguage } from "../../i18n";
-import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { Menu } from "../../ui/Menu";
-import { SortableItem, useReorderAnnouncements } from "../blocks/sortable";
 import { useControlProps, useFieldValue, useFormContext, useRenderProbe } from "../Field";
 import { useFormState } from "../model";
 import { toFormName } from "../paths";
-import { LeafRow } from "../references/LeafRow";
+import { LeafDetails, LeafRow, leafTitle } from "../references/LeafRow";
+import { ReferenceBox } from "../references/ReferenceBox";
 import { RelationPicker, type CreateTarget, type PickedLeaf } from "../references/RelationPicker";
+import { RowList } from "../references/RowList";
 import type { LeafSummary } from "../refs";
 import type { FieldProps } from "../registry";
-
-/** `ids` with `id` moved to `index`. */
-function moveId(ids: readonly string[], id: string, index: number): string[] {
-  const rest = ids.filter((candidate) => candidate !== id);
-  const at = Math.max(0, Math.min(index, rest.length));
-  return [...rest.slice(0, at), id, ...rest.slice(at)];
-}
 
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -69,10 +48,10 @@ function createCandidate(
 }
 
 /**
- * Relation: the chosen leaves as rows with title, content type, path and status, picked through
- * the relation picker. A single field shows "Choose {type}", or the row with "Change" and
- * "Remove"; a multiple field lists rows to reorder with a counter and "Add {type}". Writes leaf
- * identifiers in list order.
+ * Relation: the chosen leaves, picked through the relation picker. A single field is a box as wide
+ * as an input that holds the leaf's title, opens the picker and can be emptied, with the leaf's path
+ * and status below it; a multiple field lists rows to reorder with a counter and "Add {type}".
+ * Writes leaf identifiers in list order.
  */
 export function RelationField(props: FieldProps) {
   useRenderProbe(props.name, "RelationField");
@@ -90,6 +69,7 @@ export function RelationField(props: FieldProps) {
   const target = contentTypeOf(form.schema, to[0]);
   const targetLabel =
     target === null ? pickLabel(props.field.label, language) : pickLabel(target.label, language);
+  const pluralLabel = target === null ? targetLabel : pickLabel(target.label_plural, language);
   const ids = (
     Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]
   ).filter((id): id is string => typeof id === "string");
@@ -101,12 +81,9 @@ export function RelationField(props: FieldProps) {
   };
   const [picking, setPicking] = useState(false);
   const [create, setCreate] = useState<CreateTarget | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const editable = !props.disabled;
-  const atMax = multiple && max !== null && ids.length >= max;
 
-  const open = (element: HTMLElement | null) => {
-    opener.current = element;
+  const open = () => {
     setCreate(null);
     setPicking(true);
     const candidate = createCandidate(form.schema, session, form.site, to);
@@ -142,30 +119,12 @@ export function RelationField(props: FieldProps) {
     ]);
   };
 
-  const remove = (id: string) => {
-    setValue(multiple ? current().filter((candidate) => candidate !== id) : null);
+  /** The icon of an item's type; before it is chosen or loaded that of the first type the field takes. */
+  const iconOf = (id: string | undefined): LucideIcon => {
+    const summary = id === undefined ? undefined : summaryOf(id);
+    return summary === null ? FileX : typeIcon(form.schema, summary?.content_type ?? to[0]);
   };
-
   const summaryOf = (id: string): LeafSummary | null | undefined => form.refs.leaves.get(id);
-  const titleOf = (id: string): string => {
-    const summary = summaryOf(id);
-    if (summary === null) return t("relation.missing");
-    return typeof summary?.title === "string" && summary.title !== ""
-      ? summary.title
-      : t("common.untitled");
-  };
-
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const announcements = useReorderAnnouncements(ids, titleOf);
-  const onDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (over === null || active.id === over.id) return;
-    const list = current();
-    setValue(moveId(list, String(active.id), list.indexOf(String(over.id))));
-  };
 
   const picker = (
     <RelationPicker
@@ -173,7 +132,11 @@ export function RelationField(props: FieldProps) {
       onClose={() => {
         setPicking(false);
       }}
-      title={t("relation.choose", { label: targetLabel })}
+      title={
+        multiple
+          ? t("relation.add", { label: pluralLabel })
+          : t("relation.choose", { label: targetLabel })
+      }
       site={form.site}
       contentTypes={to}
       multiple={multiple}
@@ -182,169 +145,73 @@ export function RelationField(props: FieldProps) {
       capacity={multiple && max !== null ? Math.max(0, max - ids.length) : null}
       onPick={pick}
       create={create}
-      finalFocus={() => document.getElementById(props.id) ?? opener.current}
+      finalFocus={() => document.getElementById(props.id)}
     />
   );
 
-  const wiring = {
-    "aria-describedby": control["aria-describedby"],
-    "aria-invalid": control["aria-invalid"],
-    // `aria-required` belongs to inputs, not to the buttons this field's control is made of: the
-    // description, which starts with "Required" on a required field (`Field`), says it instead.
-    onBlur: () => {
-      control.onBlur();
-    },
+  const describedBy = control["aria-describedby"];
+  const onBlur = () => {
+    control.onBlur();
   };
 
   if (!multiple) {
     const id = ids[0];
     return (
-      <div className="flex flex-col gap-2">
-        {id === undefined ? (
-          editable ? (
-            <div>
-              <Button
-                id={props.id}
-                {...wiring}
-                onClick={(event) => {
-                  open(event.currentTarget);
-                }}
-              >
-                {t("relation.choose", { label: targetLabel })}
-              </Button>
-            </div>
-          ) : (
-            <p id={props.id} tabIndex={-1} className="text-base text-muted">
-              {t("field.noValue")}
-            </p>
-          )
-        ) : (
-          <div className="flex items-center gap-2 rounded-md border border-border-default px-3 py-2">
-            <LeafRow id={id} summary={summaryOf(id)} schema={form.schema} site={form.site}>
-              {editable ? (
-                <>
-                  <Button
-                    id={props.id}
-                    variant="ghost"
-                    {...wiring}
-                    onClick={(event) => {
-                      open(event.currentTarget);
-                    }}
-                  >
-                    {t("relation.change")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      remove(id);
-                    }}
-                  >
-                    {t("blocks.remove")}
-                  </Button>
-                </>
-              ) : null}
-            </LeafRow>
-          </div>
-        )}
+      <>
+        <ReferenceBox
+          id={props.id}
+          icon={iconOf(id)}
+          title={id === undefined ? null : leafTitle(id, summaryOf(id))}
+          placeholder={t("relation.choose", { label: targetLabel })}
+          disabled={!editable}
+          invalid={control["aria-invalid"] === true}
+          describedBy={describedBy}
+          onOpen={open}
+          onRemove={() => {
+            setValue(null);
+          }}
+          onBlur={onBlur}
+          below={
+            id === undefined ? null : (
+              <LeafDetails
+                summary={summaryOf(id)}
+                schema={form.schema}
+                site={form.site}
+                showType={to.length > 1}
+              />
+            )
+          }
+        />
         {picker}
-      </div>
+      </>
     );
   }
 
-  const maxId = `${props.id}-max`;
   return (
-    <div className="flex flex-col gap-2">
-      {max === null ? null : (
-        <p className="text-sm text-muted">{t("blocks.count", { count: ids.length, max })}</p>
-      )}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
-        accessibility={{ announcements }}
+    <>
+      <RowList
+        id={props.id}
+        ids={ids}
+        current={current}
+        max={max}
+        editable={editable}
+        labelOf={(id) => leafTitle(id, summaryOf(id))}
+        addLabel={t("relation.add", { label: targetLabel })}
+        describedBy={describedBy}
+        onAdd={open}
+        onBlur={onBlur}
+        onChange={setValue}
       >
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ul className="flex flex-col gap-2">
-            {ids.map((id, index) => (
-              <SortableItem key={id} uid={id} disabled={!editable}>
-                {({ nodeRef, style, handle }) => (
-                  <li
-                    ref={nodeRef}
-                    style={style}
-                    className="flex items-center gap-2 rounded-md border border-border-default bg-surface px-2 py-2"
-                  >
-                    {handle === null ? null : (
-                      <button
-                        ref={handle.ref}
-                        type="button"
-                        {...handle.props}
-                        aria-label={t("field.reorder", { label: titleOf(id) })}
-                        className="inline-flex size-7 cursor-grab items-center justify-center rounded-sm text-muted hover:bg-surface-sunken"
-                      >
-                        <Icon icon={GripVertical} name="grip-vertical" />
-                      </button>
-                    )}
-                    <LeafRow id={id} summary={summaryOf(id)} schema={form.schema} site={form.site}>
-                      {editable ? (
-                        <Menu
-                          label={t("field.actionsFor", { label: titleOf(id) })}
-                          trigger={<Icon icon={MoreHorizontal} name="more-horizontal" />}
-                          items={[
-                            {
-                              label: t("blocks.moveUp"),
-                              disabled: index === 0,
-                              onSelect: () => {
-                                setValue(moveId(current(), id, index - 1));
-                              },
-                            },
-                            {
-                              label: t("blocks.moveDown"),
-                              disabled: index === ids.length - 1,
-                              onSelect: () => {
-                                setValue(moveId(current(), id, index + 1));
-                              },
-                            },
-                            {
-                              label: t("blocks.remove"),
-                              onSelect: () => {
-                                remove(id);
-                              },
-                            },
-                          ]}
-                        />
-                      ) : null}
-                    </LeafRow>
-                  </li>
-                )}
-              </SortableItem>
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
-      {editable ? (
-        <div className="flex flex-col items-start gap-1">
-          <Button
-            id={props.id}
-            {...wiring}
-            aria-disabled={atMax ? true : undefined}
-            aria-describedby={
-              [control["aria-describedby"], atMax ? maxId : null].filter(Boolean).join(" ") ||
-              undefined
-            }
-            onClick={(event) => {
-              if (!atMax) open(event.currentTarget);
-            }}
-          >
-            {t("relation.add", { label: targetLabel })}
-          </Button>
-          {atMax ? (
-            <p id={maxId} className="text-sm text-muted">
-              {t("blocks.max", { max })}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+        {(id) => (
+          <>
+            <span className="inline-flex shrink-0 text-muted max-md:hidden [&>svg]:size-[17px]">
+              <Icon icon={iconOf(id)} name="reference" />
+            </span>
+            <LeafRow id={id} summary={summaryOf(id)} schema={form.schema} site={form.site} />
+          </>
+        )}
+      </RowList>
       {picker}
-    </div>
+    </>
   );
 }

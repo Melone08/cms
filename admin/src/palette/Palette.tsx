@@ -8,21 +8,24 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
+import { clsx } from "clsx";
 import {
   ArrowRightLeft,
   Bot,
   ChevronRight,
+  CornerDownLeft,
   FileText,
-  Image as ImageIcon,
   Keyboard,
-  List,
   LogOut,
   Plus,
+  RotateCw,
   Search,
   Settings,
   Upload,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { addPlace, createUrl } from "../app/addPlace";
@@ -34,8 +37,10 @@ import {
   viewablePanels,
 } from "../app/access";
 import { useAdminRouter } from "../app/adminRouter";
+import { AssetThumb } from "../app/AssetThumb";
 import type { OverlayProps } from "../app/Chrome";
 import { useCurrentSite } from "../app/currentSite";
+import { panelIcon, SCREEN_ICONS, typeIcon } from "../app/navIcons";
 import { useSwitchSite } from "../app/Sidebar";
 import { useSignOut } from "../app/UserMenu";
 import { useData } from "../data/context";
@@ -49,10 +54,14 @@ import {
   type SchemaDescription,
 } from "../data/schema";
 import { useSession } from "../data/session";
-import { pickLabel, t, type Language, useLanguage } from "../i18n";
-import { isShortcut } from "../lib/shortcuts";
+import { pickLabel, t, tEnum, type Language, useLanguage } from "../i18n";
+import { RAIL, useMediaQuery } from "../lib/media";
+import { isShortcut, shortcutText } from "../lib/shortcuts";
+import { Banner } from "../ui/Banner";
+import { Button, IconButton } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
+import { Kbd } from "../ui/Kbd";
 import { RadioGroup } from "../ui/RadioGroup";
 import { StatusBadge, type Status } from "../ui/StatusBadge";
 import {
@@ -165,6 +174,7 @@ function PaletteBody({
   const switchSite = useSwitchSite();
   const signOut = useSignOut();
   const baseId = useId();
+  const phone = !useMediaQuery(RAIL);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("site");
   const [remote, setRemote] = useState<Remote>({ state: "idle" });
@@ -203,6 +213,8 @@ function PaletteBody({
               id: item.id,
               filename: item.filename,
               folder: item.folder,
+              kind: item.kind,
+              thumbnail_url: item.thumbnail_url,
             })),
           };
         },
@@ -409,6 +421,7 @@ function PaletteBody({
           label: pickLabel(panel.label, language),
           site: scope === "all" ? where.site.name : null,
           href: `/admin/sites/${handle}/panels/${panel.handle}`,
+          icon: panelIcon(schema, panel),
         });
       }
       if (hasSiteCapability(session, handle, "redirects.view")) {
@@ -418,10 +431,11 @@ function PaletteBody({
           label: t("nav.redirects"),
           site: scope === "all" ? where.site.name : null,
           href: `/admin/sites/${handle}/redirects`,
+          icon: SCREEN_ICONS.redirects,
         });
       }
     }
-    const screens: [string, string, boolean][] = [
+    const screens: ["assets" | "trash" | "users" | "audit", string, boolean][] = [
       ["assets", t("nav.assets"), hasCapability(session, "assets.view")],
       ["trash", t("nav.trash"), mayOpenTrash(session)],
       ["users", t("nav.users"), hasCapability(session, "users.manage")],
@@ -435,6 +449,7 @@ function PaletteBody({
           label,
           site: null,
           href: `/admin/${path}`,
+          icon: SCREEN_ICONS[path],
         });
       }
     }
@@ -496,6 +511,12 @@ function PaletteBody({
     else go(option.href);
   };
 
+  const chooseScope = (next: Scope) => {
+    setScope(next);
+    if (trimmed !== "") setRemote({ state: "loading" });
+    inputRef.current?.focus();
+  };
+
   const onInput = (next: string) => {
     setQuery(next);
     setActive(0);
@@ -527,14 +548,27 @@ function PaletteBody({
   };
 
   const label = t("search.label");
+  const scopes = (
+    <RadioGroup
+      variant="segmented"
+      label={t("search.scope")}
+      value={scope}
+      options={[
+        { value: "site", label: t("search.thisSite") },
+        { value: "all", label: t("search.allSites") },
+      ]}
+      onValueChange={chooseScope}
+    />
+  );
+  const keys = { ctrl: t("shortcuts.key.ctrl"), alt: t("shortcuts.key.alt"), enter: "↵" };
   return (
-    <div className="flex max-h-[min(36rem,80vh)] flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <label htmlFor={`${baseId}-input`} className="sr-only">
         {label}
       </label>
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border-default px-4">
-        <span className="text-muted">
-          <Icon icon={Search} name="search" />
+      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border-default px-4.5 max-md:pr-2">
+        <span className="shrink-0 text-muted">
+          <Icon icon={Search} name="search" size={20} />
         </span>
         <input
           ref={inputRef}
@@ -555,38 +589,46 @@ function PaletteBody({
           onKeyDown={onKeyDown}
           // The caret shows where focus is; the row draws no box (admin-visual.md 6).
           data-focus="caret"
-          className="h-full min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-muted"
+          className="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ellipsis text-text placeholder:text-muted max-md:text-md"
         />
-        <RadioGroup
-          variant="segmented"
-          label={t("search.scope")}
-          value={scope}
-          options={[
-            { value: "site", label: t("search.thisSite") },
-            { value: "all", label: t("search.allSites") },
-          ]}
-          onValueChange={(next) => {
-            setScope(next);
-            if (trimmed !== "") setRemote({ state: "loading" });
-            inputRef.current?.focus();
-          }}
-        />
+        {phone ? (
+          <IconButton
+            label={t("common.close")}
+            onClick={() => {
+              onClose();
+            }}
+          >
+            <Icon icon={X} name="x" />
+          </IconButton>
+        ) : (
+          scopes
+        )}
       </div>
+      {phone ? <div className="px-4.5 pt-3">{scopes}</div> : null}
       <div
         id={`${baseId}-list`}
         role="listbox"
         aria-label={label}
         aria-busy={busy ? true : undefined}
-        className="flex min-h-24 flex-col gap-2 overflow-y-auto p-2"
+        className={clsx(
+          "flex flex-col overflow-y-auto",
+          // A message stands in the place of the results.
+          nothing || (remote.state === "failed" && groups.length === 0) ? "" : "min-h-24 flex-1",
+        )}
       >
         {groups.map((group) => {
           const headingId = `${baseId}-group-${group.key}`;
           return (
-            <div key={group.key} role="group" aria-labelledby={headingId} className="flex flex-col">
+            <div
+              key={group.key}
+              role="group"
+              aria-labelledby={headingId}
+              className="flex flex-col border-border-default pb-2.5 not-first:border-t"
+            >
               <div
                 id={headingId}
                 aria-hidden="true"
-                className="px-2 pt-1.5 pb-1 text-sm font-medium text-muted"
+                className="px-4.5 pt-3 pb-1.5 text-sm font-medium text-muted"
               >
                 {GROUP_LABELS[group.key]()}
               </div>
@@ -598,6 +640,10 @@ function PaletteBody({
                   active={option === current}
                   schema={schema}
                   language={language}
+                  phone={phone}
+                  elsewhere={
+                    option.kind === "leaf" && (scope === "all" || option.hit.site !== site)
+                  }
                   onPointer={() => {
                     setActive(flat.indexOf(option));
                   }}
@@ -611,24 +657,71 @@ function PaletteBody({
         })}
       </div>
       {remote.state === "failed" ? (
-        <p role="alert" className="px-4 pb-3 text-base text-danger">
-          {t("search.unavailable")}
-        </p>
+        <div className="shrink-0 p-4.5">
+          <Banner
+            tone="danger"
+            title={t("search.unavailable")}
+            actions={
+              <Button
+                variant="link"
+                onClick={() => {
+                  setRemote({ state: "loading" });
+                  controller.input(trimmed);
+                  inputRef.current?.focus();
+                }}
+              >
+                {t("common.tryAgain")}
+                <Icon icon={RotateCw} name="rotate-cw" />
+              </Button>
+            }
+          >
+            {t("search.unavailableText")}
+          </Banner>
+        </div>
       ) : null}
       {nothing ? (
-        <p role="status" className="px-4 pb-3 text-base text-muted">
-          {t("search.noResults", { query: trimmed })}
-        </p>
+        <div className="flex flex-col items-center gap-3.5 px-4.5 pt-8.5 pb-9 text-center wrap-anywhere">
+          <p role="status" className="text-base font-medium text-text">
+            {t("search.noResults", { query: trimmed })}
+          </p>
+          {scope === "site" && (session?.access.sites.length ?? 0) > 1 ? (
+            <Button
+              onClick={() => {
+                chooseScope("all");
+              }}
+            >
+              {t("search.inAllSites")}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
+      {phone ? null : (
+        // The combobox says all of this to assistive technology.
+        <div
+          aria-hidden="true"
+          className="flex h-12 shrink-0 items-center gap-1.75 border-t border-border-default bg-surface-subtle px-4.5 text-xs text-muted"
+        >
+          <Kbd>↑ ↓</Kbd>
+          {t("search.help.navigate")}
+          <Kbd>↵</Kbd>
+          {t("search.help.open")}
+          <Kbd>{shortcutText(["mod", "enter"], keys)}</Kbd>
+          {t("search.help.newTab")}
+          <span className="ml-auto flex items-center gap-1.75">
+            <Kbd>{t("shortcuts.key.escape")}</Kbd>
+            {t("common.close")}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
 /** The icon of an option: by its kind, and for an action by what it does. */
-function iconOf(option: PaletteOption): LucideIcon {
-  if (option.kind === "leaf") return FileText;
-  if (option.kind === "asset") return ImageIcon;
-  if (option.kind === "panel") return List;
+function iconOf(option: PaletteOption, schema: SchemaDescription | null): LucideIcon {
+  if (option.kind === "panel") return option.icon;
+  if (option.kind === "leaf") return typeIcon(schema, option.hit.content_type);
+  if (option.kind === "asset") return FileText;
   const action = option.id.slice("action:".length);
   if (action.startsWith("add-")) return Plus;
   if (action.startsWith("switch-")) return ArrowRightLeft;
@@ -650,6 +743,8 @@ function Option({
   active,
   schema,
   language,
+  phone,
+  elsewhere,
   onPointer,
   onChoose,
 }: {
@@ -658,30 +753,38 @@ function Option({
   active: boolean;
   schema: SchemaDescription | null;
   language: Language;
+  phone: boolean;
+  /** A leaf that may be of another site than the current one, which a phone then names. */
+  elsewhere: boolean;
   onPointer: () => void;
   onChoose: () => void;
 }) {
   let main: string;
   let detail: string | null = null;
-  let meta = null;
+  let meta: ReactNode = null;
   switch (option.kind) {
     case "leaf": {
       const { hit } = option;
       main = hit.title === "" ? t("common.untitled") : hit.title;
       const type = typeName(schema, hit.content_type, language);
-      detail = hit.path === null ? type : t("search.typePath", { type, path: hit.path });
+      const site = siteName(schema, hit.site);
+      const second = phone ? (elsewhere ? site : null) : hit.path;
+      detail = second === null ? type : t("search.typePath", { type, path: second });
       meta = (
         <>
           {STATUSES.includes(hit.status) ? <StatusBadge status={hit.status as Status} /> : null}
-          <span>{siteName(schema, hit.site)}</span>
+          {phone ? null : <span>{site}</span>}
         </>
       );
       break;
     }
-    case "asset":
-      main = option.hit.filename;
-      meta = option.hit.folder === "" ? null : <span>{option.hit.folder}</span>;
+    case "asset": {
+      const { hit } = option;
+      main = hit.filename;
+      const type = tEnum("asset.type", hit.kind);
+      detail = hit.folder === "" ? type : t("search.typePath", { type, path: hit.folder });
       break;
+    }
     case "panel":
       main = option.label;
       meta = option.site === null ? null : <span>{option.site}</span>;
@@ -701,19 +804,35 @@ function Option({
         event.preventDefault();
       }}
       onClick={onChoose}
-      // The active option has the nav style: `surface-sunken` with a 1.5 px rule on the left.
-      className="relative flex h-9 cursor-default items-center gap-3 rounded-sm px-2 text-base text-text aria-selected:bg-surface-sunken aria-selected:before:absolute aria-selected:before:inset-y-0 aria-selected:before:left-0 aria-selected:before:w-[1.5px] aria-selected:before:bg-text"
+      className={clsx(
+        "flex shrink-0 items-center gap-2.75 border-l-2 border-transparent px-4 text-base text-text aria-selected:border-accent aria-selected:bg-bg",
+        detail === null ? "h-10.5 max-md:h-12" : "h-14.25",
+      )}
     >
-      <span className="text-muted">
-        <Icon icon={iconOf(option)} name={option.kind} />
-      </span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="shrink-0 truncate font-medium">{main}</span>
-        {detail === null ? null : <span className="truncate text-sm text-muted">{detail}</span>}
+      {option.kind === "asset" ? (
+        <AssetThumb
+          url={option.hit.thumbnail_url}
+          alt=""
+          kind={option.hit.kind}
+          className="h-7 w-8.25 shrink-0 rounded-sm"
+        />
+      ) : (
+        <span className={clsx("shrink-0", active ? "text-accent" : "text-muted")}>
+          <Icon icon={iconOf(option, schema)} name={option.kind} />
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{main}</span>
+        {detail === null ? null : <span className="truncate text-xs text-muted">{detail}</span>}
       </span>
       {meta === null ? null : (
-        <span className="flex shrink-0 items-center gap-3 text-sm text-muted">{meta}</span>
+        <span className="flex shrink-0 items-center gap-2.75 text-sm text-muted">{meta}</span>
       )}
+      {active && !phone ? (
+        <span className="shrink-0 text-muted">
+          <Icon icon={CornerDownLeft} name="corner-down-left" />
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -4,23 +4,25 @@
 // rule of `views.ts`; when the page does not reload again, the crash screen takes the header's
 // place.
 
-import { createElement, useEffect, useState, type ComponentType } from "react";
-import { Crash } from "./ErrorBoundary";
+import { useEffect, useState, type ComponentType } from "react";
+import type { HeaderProps } from "./Chrome";
+import { HeaderCrash } from "./ErrorBoundary";
 import { DOCUMENT_PAGE, loadChunk } from "./chunks";
+import type { SidebarProps } from "./Sidebar";
 
 /** What the chrome's chunk provides. */
 export interface ChromeModule {
-  Sidebar: ComponentType;
-  Header: ComponentType;
+  Sidebar: ComponentType<SidebarProps>;
+  Header: ComponentType<HeaderProps>;
 }
 
 /** How the chrome's chunk is imported; tests replace `load`. */
 export const CHROME_CHUNK = { load: (): Promise<ChromeModule> => import("./Chrome") };
 
-/** The chrome of a chunk that could not be loaded: no sidebar, and the crash screen. */
+/** The chrome of a chunk that could not be loaded: no sidebar, and what went wrong. */
 const CRASHED: ChromeModule = {
   Sidebar: () => null,
-  Header: () => createElement("div", { className: "p-6" }, createElement(Crash)),
+  Header: HeaderCrash,
 };
 
 let loaded: ChromeModule | null = null;
@@ -46,7 +48,7 @@ export function loadChrome(): Promise<ChromeModule> {
 
 /**
  * The chrome, once loaded; `wanted` starts the load when it has not happened yet. A load that
- * fails gives the crash screen in the header's place.
+ * fails says so in the header's place.
  */
 export function useChrome(wanted: boolean): ChromeModule | null {
   const [chrome, setChrome] = useState<ChromeModule | null>(loaded);

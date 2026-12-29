@@ -1,11 +1,10 @@
 // `<Field>`: the one caller of the field registry. It renders the shell around a field's control:
 // the label, the "*" of a required field (and a hidden "Required" where the control cannot carry
-// `aria-required`), the "Shared" badge with its help text, the schema's help text, the length
+// `aria-required`), the "Shared" mark with its help text, the schema's help text, the length
 // counter, the visible problems, and the `aria-*` wiring of the control.
 
 import { useSelector } from "@tanstack/react-form";
-import { clsx } from "clsx";
-import { AlertCircle } from "lucide-react";
+import { Copy, Globe } from "lucide-react";
 import {
   createContext,
   memo,
@@ -17,10 +16,11 @@ import {
 } from "react";
 import type { FieldDescription, SchemaDescription } from "../data/schema";
 import { pickLabel, t, tMessage, useLanguage } from "../i18n";
-import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { FieldError } from "../ui/FieldError";
 import { Icon } from "../ui/Icon";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
+import { HeadingContext, InsideItemContext } from "./blocks/ItemList";
 import { followMark, type FollowContext } from "./follow";
 import { isVisible, useFormState, valueAt, type LeafForm } from "./model";
 import { messageArgs } from "./messages";
@@ -56,6 +56,12 @@ export function useFormContext(): FormContextValue {
   return context;
 }
 
+/**
+ * Whether the field is the only one of its tab. A struct that fills a tab, such as "SEO", then needs
+ * no second heading and no rule: its fields stand on the tab themselves.
+ */
+export const AloneContext = createContext(false);
+
 /** Sees every render of a field component, for tests: the field's name and the component. */
 export const RenderProbeContext = createContext<((name: string, component: string) => void) | null>(
   null,
@@ -67,10 +73,15 @@ export function useRenderProbe(name: string, component: string): void {
   probe?.(name, component);
 }
 
-/** The types whose control is a group of controls: the shell names a `fieldset` instead of a control. */
+/** The types whose component draws the label itself, in the header of its items. */
+const ITEM_TYPES: ReadonlySet<string> = new Set(["blocks", "list"]);
+
+/** Fields of several leaves or assets, whose rows have such a header too. */
+const ROW_TYPES: ReadonlySet<string> = new Set(["relation", "asset"]);
+
+/** The types whose control is a group of controls: the shell names a group instead of a control. */
 const GROUP_TYPES: ReadonlySet<string> = new Set([
   "struct",
-  "multi-select",
   "link",
   "embed",
   "blocks",
@@ -79,6 +90,9 @@ const GROUP_TYPES: ReadonlySet<string> = new Set([
   "asset",
   "rich-text",
 ]);
+
+/** The types that hold several labelled controls: their help text introduces these, so it stands above. */
+const INTRODUCED_TYPES: ReadonlySet<string> = new Set(["struct", "embed"]);
 
 /** The DOM id of a field's control; `prefix` tells the controls of a second form apart. */
 export function controlId(path: FieldPath, prefix = ""): string {
@@ -232,15 +246,20 @@ function UseSource({
   form,
   name,
   path,
+  short,
 }: {
   follow: FollowContext;
   form: LeafForm;
   name: string;
   path: FieldPath;
+  /** Only the icon, where the label has no room beside it. */
+  short: boolean;
 }) {
+  const text = t("field.useSource", { site: follow.siteName });
   return (
     <Button
-      variant="ghost"
+      variant="link"
+      title={short ? text : undefined}
       onClick={() => {
         void follow
           .source(path)
@@ -253,7 +272,8 @@ function UseSource({
           });
       }}
     >
-      {t("field.useSource", { site: follow.siteName })}
+      <span className={short ? "sr-only" : undefined}>{text}</span>
+      <Icon icon={Copy} name="copy" />
     </Button>
   );
 }
@@ -284,7 +304,12 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
     cell === undefined && field.type === "text" && typeof field.options["max"] === "number"
       ? field.options["max"]
       : null;
+  const inside = useContext(InsideItemContext);
+  const items = ITEM_TYPES.has(field.type);
+  const rows = ROW_TYPES.has(field.type) && field.options["multiple"] === true;
+  const alone = useContext(AloneContext) && field.type === "struct";
   const group = GROUP_TYPES.has(field.type);
+  const introduced = INTRODUCED_TYPES.has(field.type);
   // `aria-required` fits an input, not a group of buttons, checkboxes or fields; such a group says
   // it in its description. The rich text editor is a textbox and carries `aria-required` itself.
   const requiredText = field.required && group && field.type !== "rich-text";
@@ -336,11 +361,18 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
   );
 
   const marker = field.required ? (
-    <span aria-hidden="true" className="ml-0.5 text-danger">
+    <span aria-hidden="true" className="ml-1 text-accent">
       *
     </span>
   ) : null;
-  const badge = field.shared ? <Badge>{t("field.shared")}</Badge> : null;
+  // The globe says it to the eye; its text and the help are there for everyone else. The form says
+  // once, at its end, what the globe means.
+  const badge = field.shared ? (
+    <span title={sharedHelp ?? undefined} className="inline-flex shrink-0 text-muted">
+      <Icon icon={Globe} name="globe" />
+      <span className="sr-only">{t("field.shared")}</span>
+    </span>
+  ) : null;
   const followMarker =
     markText === null ? null : (
       <span className="inline-flex flex-wrap items-center gap-2">
@@ -351,14 +383,24 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
           {markText}
         </span>
         {mark === "differs" && follow !== null && disabledReason === null ? (
-          <UseSource follow={follow} form={form} name={name} path={path} />
+          <UseSource
+            follow={follow}
+            form={form}
+            name={name}
+            path={path}
+            short={field.width === "half"}
+          />
         ) : null}
       </span>
     );
+  // Below the control, so that two fields beside each other line up when only one has a help text.
   const texts: ReactNode = (
     <>
       {sharedHelp === null ? null : (
-        <p id={`${id}-shared`} className="text-sm text-muted">
+        <p
+          id={`${id}-shared`}
+          className={disabledReason === "shared" ? "text-sm text-muted" : "sr-only"}
+        >
           {sharedHelp}
         </p>
       )}
@@ -376,10 +418,7 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
       {errors.length === 0 ? null : (
         <div id={`${id}-error`} className="flex flex-col gap-0.5">
           {errors.map((message) => (
-            <p key={message} className="flex items-center gap-1 text-sm text-danger">
-              <Icon icon={AlertCircle} name="alert-circle" />
-              {message}
-            </p>
+            <FieldError key={message}>{message}</FieldError>
           ))}
         </div>
       )}
@@ -391,7 +430,7 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
       <ControlContext.Provider value={wiring}>
         <div
           data-field={pathKey}
-          className="flex min-w-0 flex-col gap-1 [&_[role=switch]]:my-1 [&_svg]:shrink-0"
+          className="flex min-w-0 flex-col [&_[role=switch]]:mx-3 [&_[role=switch]]:my-2.5"
         >
           <VisuallyHidden>
             <label id={`${id}-label`} htmlFor={id}>
@@ -399,7 +438,73 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
             </label>
           </VisuallyHidden>
           {control}
-          {followMarker}
+          {followMarker === null ? null : <span className="px-3 pb-2">{followMarker}</span>}
+          {errors.length === 0 ? null : (
+            // The outline of the cell marks the problem; an icon would take the room of its text.
+            <div className="px-3 pb-2 [&_p]:text-xs [&_p>span]:hidden">{problems}</div>
+          )}
+        </div>
+      </ControlContext.Provider>
+    );
+  }
+
+  if (items || rows) {
+    return (
+      <ControlContext.Provider value={wiring}>
+        <div
+          role="group"
+          data-field={pathKey}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={describedBy}
+          className="flex min-w-0 flex-col gap-2"
+        >
+          <HeadingContext.Provider
+            value={{
+              label: (
+                <>
+                  <span
+                    id={`${id}-label`}
+                    className={
+                      inside || rows
+                        ? "text-base font-medium text-text"
+                        : "text-md font-semibold text-text"
+                    }
+                  >
+                    {label}
+                    {marker}
+                  </span>
+                  {requiredText ? (
+                    <VisuallyHidden id={`${id}-required`}>{t("field.required")}</VisuallyHidden>
+                  ) : null}
+                  {badge}
+                  {followMarker}
+                </>
+              ),
+              notes: texts,
+            }}
+          >
+            {control}
+          </HeadingContext.Provider>
+          {problems}
+        </div>
+      </ControlContext.Provider>
+    );
+  }
+
+  if (field.type === "boolean") {
+    return (
+      <ControlContext.Provider value={wiring}>
+        <div data-field={pathKey} className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-h-6 items-center gap-2.5">
+            {control}
+            <label id={`${id}-label`} htmlFor={id} className="text-base font-medium text-text">
+              {label}
+              {marker}
+            </label>
+            {badge}
+            {followMarker}
+          </div>
+          {texts}
           {problems}
         </div>
       </ControlContext.Provider>
@@ -409,29 +514,30 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
   return (
     <ControlContext.Provider value={wiring}>
       {group ? (
-        <fieldset
+        <div
+          role="group"
           data-field={pathKey}
+          aria-labelledby={`${id}-label`}
           aria-describedby={describedBy}
-          className={clsx("flex min-w-0 flex-col gap-2")}
+          className="flex min-w-0 flex-col gap-1.5"
         >
-          <legend id={`${id}-label`} className="mb-1 text-base font-medium text-text">
-            {label}
-            {marker}
-          </legend>
-          {requiredText ? (
-            <VisuallyHidden id={`${id}-required`}>{t("field.required")}</VisuallyHidden>
-          ) : null}
-          {badge === null && followMarker === null ? null : (
-            <div className="flex flex-wrap items-center gap-2">
-              {badge}
-              {followMarker}
-            </div>
-          )}
-          {texts}
+          <div className={alone ? "sr-only" : "flex min-h-5 flex-wrap items-center gap-2"}>
+            <span id={`${id}-label`} className="text-base font-medium text-text">
+              {label}
+              {marker}
+            </span>
+            {requiredText ? (
+              <VisuallyHidden id={`${id}-required`}>{t("field.required")}</VisuallyHidden>
+            ) : null}
+            {badge}
+            {followMarker}
+            {counter === null ? null : <span className="ml-auto shrink-0">{counter}</span>}
+          </div>
+          {introduced ? texts : null}
           {control}
-          {counter}
+          {introduced ? null : texts}
           {problems}
-        </fieldset>
+        </div>
       ) : (
         <div data-field={pathKey} className="flex min-w-0 flex-col gap-1.5">
           <div className="flex items-center gap-2">
@@ -444,8 +550,8 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
             {/* The counter sits at the end of the label's row (admin-visual.md 5, Label). */}
             {counter === null ? null : <span className="ml-auto shrink-0">{counter}</span>}
           </div>
-          {texts}
           {control}
+          {texts}
           {problems}
         </div>
       )}

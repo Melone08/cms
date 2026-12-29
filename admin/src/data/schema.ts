@@ -36,6 +36,7 @@ export interface TabDescription {
 /** One content type. */
 export interface ContentTypeDescription {
   handle: string;
+  icon?: string | null;
   label: Labels;
   label_plural: Labels;
   /** The content types a leaf of this type may have as children. */
@@ -79,6 +80,8 @@ export interface PanelDescription {
   handle: string;
   kind: PanelKind;
   label: Labels;
+  /** The name of its icon; absent when the panel declares none. */
+  icon?: string;
   columns: readonly string[];
   content_type: string | null;
   exclude: readonly string[];

@@ -1,3 +1,4 @@
+import { List } from "lucide-react";
 import { expect, test } from "vitest";
 import { matches, moveActive, nonEmpty, type PaletteGroup } from "./model";
 
@@ -13,7 +14,14 @@ test("every word of the query starts a word of the name, ignoring case and diacr
 
 test("groups keep the palette's order and empty groups are left out", () => {
   const action = { kind: "action" as const, id: "a", label: "Sign out", run: () => {} };
-  const panel = { kind: "panel" as const, id: "p", label: "News", site: null, href: "/x" };
+  const panel = {
+    kind: "panel" as const,
+    icon: List,
+    id: "p",
+    label: "News",
+    site: null,
+    href: "/x",
+  };
   const groups: PaletteGroup[] = [
     { key: "actions", options: [action] },
     { key: "content", options: [] },

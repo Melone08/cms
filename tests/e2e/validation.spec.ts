@@ -158,3 +158,14 @@ test("AC-VAL-06 a failed publish expands the collapsed block that holds the prob
     columns.getByRole("button", { name: "Collapse Columns", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
 });
+
+test("AC-VAL-09 a click that leaves an empty required field still lands", async ({ page }) => {
+  await loginAs(page, "ada");
+  await page.goto(`/admin/sites/demo-en/leaves/new?type=article&parent=${ids["leaf.news"] ?? ""}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Category" }).click();
+
+  await expect(page.getByRole("dialog", { name: "Choose category" })).toBeVisible();
+  await expect(page.getByText("This field is required.").first()).toBeVisible();
+});

@@ -9,6 +9,7 @@ import { AdminError, fieldProblems } from "../data/errors";
 import { contentTypeOf, type SchemaDescription } from "../data/schema";
 import { extractReferences } from "../preview/refs";
 import { equal } from "../lib/equal";
+import { afterPress } from "../lib/press";
 import { BACKUP_INTERVAL_MS } from "../lib/timing";
 import type { BackupKey, BackupRecord, BackupStore } from "./backup";
 import { newUid } from "./blocks/ops";
@@ -69,7 +70,7 @@ export interface FormState {
 
 /** Where the form's toasts go. */
 export interface FormToasts {
-  success(text: string): void;
+  success(text: string, action?: { label: string; onClick: () => void }): void;
   error(text: string): void;
   persistent(text: string, retry?: () => void): void;
 }
@@ -83,6 +84,10 @@ export interface FormTexts {
   created?: () => string;
   /** The toast of a publish, from the output of `PublishLeaf`. */
   published?: (output: Readonly<Record<string, unknown>>) => string;
+  /** What that toast leads to: the redirects the publish made. */
+  publishedAction?: (
+    output: Readonly<Record<string, unknown>>,
+  ) => { label: string; onClick: () => void } | undefined;
   /**
    * The persistent toast of a save that sites following this one could not take, in place of
    * `saved`: the output's `sync_skipped`.
@@ -800,7 +805,9 @@ export function createLeafForm(options: LeafFormOptions): LeafForm {
     blur(path) {
       const key = formatFieldPath(path);
       if (state.blurred.has(key)) return;
-      update({ blurred: new Set([...state.blurred, key]) });
+      afterPress(() => {
+        update({ blurred: new Set([...state.blurred, key]) });
+      });
     },
     check() {
       flushAll();
@@ -877,7 +884,10 @@ export function createLeafForm(options: LeafFormOptions): LeafForm {
         return false;
       }
       if (options.texts?.published !== undefined)
-        options.toasts?.success(options.texts.published(output));
+        options.toasts?.success(
+          options.texts.published(output),
+          options.texts.publishedAction?.(output),
+        );
       if (leaf === null) await openCreated();
       else await options.reload?.();
       return true;

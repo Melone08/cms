@@ -77,7 +77,12 @@ test("AC-NAV-06 switching to a site of another group opens its first panel and i
   const names = await links.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute("aria-label") ?? element.textContent?.trim()),
   );
-  expect(names.slice(0, names.indexOf("Assets"))).toEqual(["Pages", "News", "Settings"]);
+  expect(names.slice(0, names.indexOf("Assets"))).toEqual([
+    "View site",
+    "Pages",
+    "News",
+    "Settings",
+  ]);
 });
 
 test("AC-NAV-07 the site switcher lists only the sites the user may access", async ({ page }) => {
@@ -113,8 +118,8 @@ test("AC-NAV-09 a deep link without a session returns there after sign-in", asyn
     `/admin/login?redirect=%2Fadmin%2Fsites%2Fdemo-en%2Fleaves%2F${ids["leaf.about"]}%3Ftab%3Dseo`,
   );
   await page.getByLabel("Email").fill("ada@oxleaf.test");
-  await page.getByLabel("Password").fill(FIXTURE_PASSWORD);
-  await page.getByLabel("Password").press("Enter");
+  await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
+  await page.getByLabel("Password", { exact: true }).press("Enter");
 
   await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/leaves\//);
   expect(pathAndQuery(page)).toBe(target);
@@ -140,8 +145,8 @@ test("AC-NAV-11 a leaf's breadcrumbs lead from its tree panel through its ancest
   await expect(heading(page)).toHaveText("Team");
 
   const nav = breadcrumbs(page);
-  await expect(nav.getByRole("listitem")).toHaveText(["Pages", "Home", "About us", "Team"]);
-  for (const name of ["Pages", "Home", "About us"]) {
+  await expect(nav.getByRole("listitem")).toHaveText(["Pages", "About us", "Team"]);
+  for (const name of ["Pages", "About us"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Team", exact: true })).toHaveCount(0);
@@ -286,6 +291,8 @@ test("AC-NAV-21 an unknown leaf, asset or site shows the not-found screen with 4
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(404);
     await expect(heading(page), path).toHaveText("Page not found");
+    // What was deleted reads the same, so the trash is one step away.
+    await expect(page.getByRole("link", { name: "View trash" }), path).toBeVisible();
   }
 });
 
@@ -298,6 +305,7 @@ test("AC-NAV-02 an administrator's sidebar lists the panels and every management
 
   const links = sidebar(page).getByRole("link");
   await expect(links).toHaveText([
+    "View site",
     "Pages",
     "News",
     "Categories",
@@ -332,6 +340,7 @@ test("AC-NAV-03 an editor's sidebar has no Trash, Users or Audit log", async ({ 
   await expect(heading(page)).toHaveText("Pages");
 
   await expect(sidebar(page).getByRole("link")).toHaveText([
+    "View site",
     "Pages",
     "News",
     "Categories",
@@ -395,7 +404,7 @@ test("AC-NAV-17 the user menu at the bottom of the sidebar holds the account, sh
 
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "Account settings",
-    "Keyboard shortcuts",
+    "Keyboard shortcuts?",
     "Sign out",
   ]);
   await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();

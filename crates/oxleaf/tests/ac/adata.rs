@@ -1273,7 +1273,7 @@ fn log_len(log: &Mutex<Vec<String>>) -> usize {
 }
 
 #[laravel::test]
-async fn ac_adata_55_the_create_screen_decides_by_placement_and_names_only_a_viewable_panel() {
+async fn ac_adata_55_the_create_screen_decides_by_placement_and_names_the_panel_of_the_item() {
     let app = TestApp::fixture(Fixture::Ux).await;
     let news = id(&app, "leaf.news");
     let home = id(&app, "leaf.home");
@@ -1300,6 +1300,8 @@ async fn ac_adata_55_the_create_screen_decides_by_placement_and_names_only_a_vie
     let settings = create("nora", "demo-en", format!("type=settings&parent={news}")).await;
     let page_under_home = create("nora", "demo-en", format!("type=page&parent={home}")).await;
     let ada_article = create("ada", "demo-en", format!("type=article&parent={news}")).await;
+    let ada_page = create("ada", "demo-en", format!("type=page&parent={home}")).await;
+    let ada_subpage = create("ada", "demo-en", format!("type=page&parent={team}")).await;
     let trashed = create("ada", "demo-en", format!("type=page&parent={long_page}")).await;
     let other_group = create(
         "ada",
@@ -1317,7 +1319,7 @@ async fn ac_adata_55_the_create_screen_decides_by_placement_and_names_only_a_vie
     assert_eq!(state["props"]["parent"]["title"], "News");
     assert_eq!(
         state["props"]["breadcrumb"],
-        json!({ "panel": null, "ancestors": [] })
+        json!({ "panel": "news", "ancestors": [] })
     );
     assert_eq!(settings.status, 422, "{}", settings.text());
     assert_eq!(page(&settings)["error"]["kind"], "not_allowed_here");
@@ -1326,7 +1328,18 @@ async fn ac_adata_55_the_create_screen_decides_by_placement_and_names_only_a_vie
     assert_eq!(ada_article.status, 200, "{}", ada_article.text());
     assert_eq!(
         page(&ada_article)["props"]["breadcrumb"],
-        json!({ "panel": "pages", "ancestors": [{ "leaf": home, "title": "Home" }] })
+        json!({ "panel": "news", "ancestors": [] })
+    );
+    assert_eq!(
+        page(&ada_page)["props"]["breadcrumb"],
+        json!({ "panel": "pages", "ancestors": [] })
+    );
+    assert_eq!(
+        page(&ada_subpage)["props"]["breadcrumb"],
+        json!({ "panel": "pages", "ancestors": [
+            { "leaf": id(&app, "leaf.about"), "title": "About us" },
+            { "leaf": team, "title": "Team" },
+        ] })
     );
     for (name, answer) in [
         ("in the trash", &trashed),

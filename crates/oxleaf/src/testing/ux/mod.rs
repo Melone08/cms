@@ -187,8 +187,11 @@ fn site_groups_with(ox: &mut Oxleaf, following: bool) {
                     .content_type::<Category>()
                     .sort_by("title"),
                 Panel::single(Label::new("Main menu").with("nl", "Hoofdmenu"))
+                    .icon("list-tree")
                     .leaf("/_data/main-menu"),
-                Panel::single(settings()).leaf("/_data/settings"),
+                Panel::single(settings())
+                    .icon("sliders-horizontal")
+                    .leaf("/_data/settings"),
             ],
         );
     });
@@ -207,7 +210,9 @@ fn site_groups_with(ox: &mut Oxleaf, following: bool) {
                     .from("/news")
                     .content_type::<Article>()
                     .columns(NEWS_COLUMNS),
-                Panel::single(settings()).leaf("/_data/settings"),
+                Panel::single(settings())
+                    .icon("sliders-horizontal")
+                    .leaf("/_data/settings"),
             ],
         );
     });

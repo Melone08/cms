@@ -1,18 +1,15 @@
 import headerDarkUrl from "@brand/oxleaf-header-dark.svg";
 import headerUrl from "@brand/oxleaf-header.svg";
-import logoDarkUrl from "@brand/oxleaf-logo-dark.svg";
-import logoUrl from "@brand/oxleaf-logo.svg";
 import markDarkUrl from "@brand/oxleaf-mark-small-inverse.svg";
 import markUrl from "@brand/oxleaf-mark-small.svg";
 
-/** Both optical sizes of the Flow B lockup share this view box. */
 const ASPECT = 700.6 / 158;
 
 /**
- * The horizontal lockup of the sign-in screens and the sidebar's brand row: one image per theme,
- * the other hidden by CSS.
+ * The horizontal lockup of the sidebar's brand row, in the cut for 24 px and smaller: one image per
+ * theme, the other hidden by CSS.
  */
-export function BrandLogo({ height = 40 }: { height?: number }) {
+export function BrandLogo({ height }: { height: number }) {
   const width = Math.round(height * ASPECT);
   // The stylesheet's reset gives images `height: auto`, which would size the lockup by its rounded
   // width; the height stays exact and the width follows the file's aspect ratio.
@@ -21,7 +18,7 @@ export function BrandLogo({ height = 40 }: { height?: number }) {
     <>
       <img
         data-brand="logo-light"
-        src={height <= 24 ? headerUrl : logoUrl}
+        src={headerUrl}
         alt=""
         height={height}
         width={width}
@@ -29,7 +26,7 @@ export function BrandLogo({ height = 40 }: { height?: number }) {
       />
       <img
         data-brand="logo-dark"
-        src={height <= 24 ? headerDarkUrl : logoDarkUrl}
+        src={headerDarkUrl}
         alt=""
         height={height}
         width={width}

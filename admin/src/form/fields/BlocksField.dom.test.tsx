@@ -445,7 +445,7 @@ test("Create and select in a relation field selects in that field's block after 
   const first = screen.getByRole("group", { name: "Quote: First" });
   await user.click(within(first).getByRole("button", { name: "Choose category" }));
   await user.click(await screen.findByRole("button", { name: "Create new category" }));
-  const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+  const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
   await user.type(within(slideOver).getByRole("textbox", { name: "Title" }), "Design");
   await user.click(within(slideOver).getByRole("button", { name: "Create and select" }));
   await waitFor(() => {
@@ -476,7 +476,7 @@ test("Create and select in a relation field selects in that field's block after 
     assets: {},
   });
   await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Add category" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Create new category" })).toBeNull();
   });
 
   expect(blocks(form).map((block) => [block["_uid"], block["category"]])).toEqual([

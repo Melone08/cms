@@ -2,16 +2,23 @@
 // entry's fields, the changed fields of a content change with the link to the revision compare
 // view, or, for an extension's code, the members of `details`. It has no edit or delete control.
 
-import { useEffect, useState } from "react";
+import { ArrowRight, ArrowUpRight, Bot, PencilLine, Settings } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { readFailure } from "../../app/actions";
+import { ReadFailureAlert } from "../../app/ReadFailureAlert";
 import { useData } from "../../data/context";
 import { useSchema, type SchemaDescription } from "../../data/schema";
 import { currentLanguage, pickLabel, t, tEnum } from "../../i18n";
 import { formatDateTime } from "../../i18n/format";
+import { Avatar } from "../../ui/Avatar";
+import { Badge } from "../../ui/Badge";
 import { Dialog } from "../../ui/Dialog";
-import { InlineError } from "../../ui/InlineError";
+import { Icon } from "../../ui/Icon";
 import { Link } from "../../ui/Link";
+import { Skeleton } from "../../ui/Skeleton";
 import { useDescription, useTimeZone } from "../context";
 import { str } from "../refs";
+import { targetPath } from "../target";
 import { actorText, labelText, siteName } from "../texts";
 
 type Entry = Readonly<Record<string, unknown>>;
@@ -64,26 +71,25 @@ export function AuditEntryPanel({
   const [loaded, setLoaded] = useState<{
     seq: unknown;
     entry: Entry | null;
-    failed: boolean;
+    failure: unknown;
   } | null>(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    let live = true;
+  // An answer for another entry is told apart by its `seq`.
+  const load = useCallback(() => {
     data.readByName("audit_get", { seq }).then(
       (output) => {
-        if (live) setLoaded({ seq, entry: output as Entry, failed: false });
+        setLoaded({ seq, entry: output as Entry, failure: null });
       },
-      () => {
-        if (live) setLoaded({ seq, entry: null, failed: true });
+      (error: unknown) => {
+        setLoaded({ seq, entry: null, failure: error ?? new Error("read failed") });
       },
     );
-    return () => {
-      live = false;
-    };
-  }, [data, seq, open]);
+  }, [data, seq]);
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
   const current = loaded !== null && loaded.seq === seq ? loaded : null;
   const entry = current?.entry ?? null;
-  const failed = current?.failed ?? false;
+  const failure = current?.failure ?? null;
 
   const code = text(entry?.["code"]);
   const details = (entry?.["details"] ?? {}) as Record<string, unknown>;
@@ -103,54 +109,128 @@ export function AuditEntryPanel({
     site !== ""
       ? `/admin/sites/${site}/leaves/${text(target["id"])}/revisions/${String(revision)}?compare=${String(previous)}`
       : null;
-  const rows: [string, string][] =
-    entry === null
-      ? []
-      : [
-          [
-            t("audit.col.time"),
-            entry["at"] === undefined ? "" : formatDateTime(text(entry["at"]), zone),
-          ],
-          [t("audit.col.actor"), actorText(entry["actor"], description).text],
-          [t("audit.col.source"), tEnum("source", text(entry["source"]))],
-          [t("audit.col.action"), labelText("audit_code", code, description, schema)],
-          [t("audit.col.item"), text(target["label"])],
-          [t("audit.col.site"), site === "" ? t("common.dash") : siteName(schema, site)],
-        ];
+  const actor = actorText(entry?.["actor"], description);
+  const label = text(target["label"]);
+  const path = targetPath(target, site === "" ? null : site, description.resources);
+  const count = details["count"];
+  const rows: [string, string][] = [
+    [
+      t("audit.col.time"),
+      typeof entry?.["at"] === "string" ? formatDateTime(entry["at"], zone) : "",
+    ],
+    [t("audit.col.action"), labelText("audit_code", code, description, schema)],
+    [t("audit.col.site"), site === "" ? t("common.dash") : siteName(schema, site)],
+  ];
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("audit.singular")} variant="sheet">
-      {failed ? <InlineError>{t("error.load")}</InlineError> : null}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        {rows.map(([term, value]) => (
-          <div key={term} className="contents">
-            <dt className="text-muted">{term}</dt>
-            <dd>{value}</dd>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("audit.singular")}
+      variant="sheet"
+      closeButton
+    >
+      {failure !== null ? (
+        <ReadFailureAlert
+          failure={readFailure(failure)}
+          onRetry={() => {
+            setLoaded(null);
+            load();
+          }}
+        />
+      ) : entry === null ? (
+        <div aria-busy="true" className="flex flex-col gap-5">
+          <Skeleton className="h-11" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-3 border-b border-border-default pb-5">
+            {actor.agent || !hasPerson(entry["actor"]) ? (
+              <span className="inline-flex size-11 shrink-0 items-center justify-center bg-surface-sunken text-body">
+                <Icon icon={actor.agent ? Bot : Settings} name="agent" size={20} />
+              </span>
+            ) : (
+              <Avatar name={actor.name} current={false} />
+            )}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
+              <p className="text-base font-medium text-text">{actor.name}</p>
+              {actor.owner === null ? null : (
+                <p className="text-sm text-muted">{t("audit.ownedBy", { owner: actor.owner })}</p>
+              )}
+            </div>
+            <Badge>{tEnum("source", text(entry["source"]))}</Badge>
           </div>
-        ))}
-        {entry !== null && !isCoreCode(code)
-          ? Object.entries(details).map(([key, value]) => (
-              <div key={key} className="contents">
-                <dt className="text-muted">{humanize(key)}</dt>
-                <dd>{detailText(value)}</dd>
-              </div>
-            ))
-          : null}
-      </dl>
-      {isCoreCode(code) && changed.length > 0 ? (
-        <section className="mt-4">
-          <h3 className="font-medium">{t("resource.changedFields")}</h3>
-          <ul>
-            {changed.map((field) => (
-              <li key={field}>{fieldLabel(schema, field)}</li>
+          <dl className="flex flex-col gap-5 pt-5">
+            {rows.map(([term, value]) => (
+              <Pair key={term} term={term} value={value} />
             ))}
-          </ul>
-        </section>
-      ) : null}
-      {compare === null ? null : (
-        <p className="mt-4">
-          <Link to={compare}>{t("resource.compare")}</Link>
-        </p>
+            <div className="flex flex-col gap-1.5">
+              <dt className="text-base font-medium text-text">{t("audit.col.item")}</dt>
+              <dd className="text-base wrap-anywhere text-body">
+                {path === null ? (
+                  label === "" && typeof count === "number" ? (
+                    t("trash.emptiedItem", { n: count })
+                  ) : (
+                    label
+                  )
+                ) : (
+                  <Link to={path} className="inline-flex items-center gap-1.5 font-medium">
+                    {label}
+                    <Icon icon={ArrowUpRight} name="arrow-up-right" />
+                  </Link>
+                )}
+              </dd>
+            </div>
+            {isCoreCode(code)
+              ? null
+              : Object.entries(details).map(([key, value]) => (
+                  <Pair key={key} term={humanize(key)} value={detailText(value)} />
+                ))}
+          </dl>
+          {isCoreCode(code) && changed.length > 0 ? (
+            <section className="mt-5 border-t border-border-default pt-5">
+              <h3 className="pb-2 text-md font-semibold text-text">
+                {t("resource.changedFields")}
+              </h3>
+              <ul>
+                {changed.map((field) => (
+                  <li
+                    key={field}
+                    className="flex min-h-[41px] items-center gap-2.5 border-b border-border-default text-base text-text [&>svg]:text-muted"
+                  >
+                    <Icon icon={PencilLine} name="pencil-line" />
+                    {fieldLabel(schema, field)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {compare === null ? null : (
+            <p className="mt-5">
+              <Link to={compare} className="inline-flex items-center gap-1.5 text-sm font-medium">
+                {t("resource.compare")}
+                <Icon icon={ArrowRight} name="arrow-right" />
+              </Link>
+            </p>
+          )}
+        </>
       )}
     </Dialog>
+  );
+}
+
+/** Whether the actor is a person or a person's token, not the system or an extension. */
+function hasPerson(actor: unknown): boolean {
+  const kind = typeof actor === "object" && actor !== null && "kind" in actor ? actor.kind : null;
+  return kind === "user" || kind === "token";
+}
+
+/** A term and its value at the two ends of a line. */
+function Pair({ term, value }: { term: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-6">
+      <dt className="shrink-0 text-sm text-muted">{term}</dt>
+      <dd className="min-w-0 text-right text-base wrap-anywhere text-body">{value}</dd>
+    </div>
   );
 }

@@ -39,6 +39,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   setMessages("en", english);
 });
 
@@ -151,6 +152,44 @@ test("AC-AVIEW-04 the empty and the filtered empty table", async () => {
   expect(url.searchParams.has("active")).toBe(false);
 });
 
+test("the first row takes neither the open create dialog nor the focus of its button away", async () => {
+  const user = userEvent.setup();
+  const item = variants();
+  const router = createRouterStub({ screen: "resource.index", view: "resource.index" });
+  const data = createDataStub({});
+  const screenWith = (rows: unknown) => (
+    <ResourceProviders data={data} router={router.router} description={description([item])}>
+      <main>
+        <Index props={{ resource: item.handle, data: { rows } }} />
+      </main>
+    </ResourceProviders>
+  );
+  const view = render(screenWith(EMPTY));
+  await user.click(screen.getByRole("button", { name: "Add variant" }));
+  await user.type(await screen.findByLabelText(/^SKU/), "T-1");
+
+  view.rerender(screenWith(page([{ id: "v1", sku: "T-1" }])));
+
+  expect(screen.getByLabelText<HTMLInputElement>(/^SKU/).value).toBe("T-1");
+  await user.clear(screen.getByLabelText(/^SKU/));
+  await user.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add variant" }));
+  });
+  view.unmount();
+
+  // The row that arrives once the dialog is closed.
+  const other = render(screenWith(EMPTY));
+  screen.getByRole("button", { name: "Add variant" }).focus();
+  other.rerender(screenWith(page([{ id: "v1", sku: "T-1" }])));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add variant" }));
+  });
+});
+
 test("AC-AVIEW-05 badge, template with fallback and null text", () => {
   const item = resource({
     index: table("kit_item_list", {
@@ -179,7 +218,7 @@ test("AC-AVIEW-05 badge, template with fallback and null text", () => {
         to: { leaf: "x" },
         last: null,
       },
-      { id: "b", active: false, leaf: null, to: { url: "/contact" }, last: "2026-11-27T07:15:00Z" },
+      { id: "b", active: false, leaf: null, to: { url: "/contact" }, last: "2025-11-27T07:15:00Z" },
     ]),
   );
   const [first, second] = bodyRows().map((row) => Array.from(row.querySelectorAll("td")));
@@ -190,7 +229,8 @@ test("AC-AVIEW-05 badge, template with fallback and null text", () => {
   expect(second?.[0]?.textContent).toBe("Inactive");
   expect(second?.[0]?.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("neutral");
   expect(second?.[1]?.textContent).toBe("/contact");
-  expect(second?.[2]?.textContent).toBe("27 Nov 2026, 08:15");
+  // A year other than this one is written out.
+  expect(second?.[2]?.textContent).toBe("27 Nov 2025, 08:15");
 });
 
 test("AC-AVIEW-06 days until an instant", () => {
@@ -223,9 +263,8 @@ test("AC-AVIEW-07 an actor column names users and agent tokens", () => {
   );
   const [user, token] = bodyRows();
   expect(user?.textContent).toBe("Ada Admin");
-  expect(token?.textContent).toContain("Content agent (Paula Publisher)");
+  expect(token?.textContent).toBe("Content agentAgentPaula Publisher");
   expect(token?.querySelector("[aria-hidden='true']")).not.toBeNull();
-  expect(token?.textContent).toContain("Agent");
 });
 
 test("AC-AVIEW-09 texts are text, never markup", () => {
@@ -285,11 +324,16 @@ test("AC-AVIEW-10 radio and date filters keep instants in the URL", async () => 
   const { router, view } = renderIndex(item, page([{ id: "a", name: "A" }]), {
     query: { page: "3" },
   });
-  await userEvent.setup().click(screen.getByRole("radio", { name: "Active" }));
-  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-27" } });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("radio", { name: "Active" }));
+  // The dates are in the sheet of filters, as a draft until it is applied.
+  await user.click(screen.getByRole("button", { name: "Filters" }));
+  fireEvent.change(await screen.findByLabelText("From"), { target: { value: "2026-11-27" } });
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-28" } });
+  expect(router.navigations).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
-  expect(router.navigations).toHaveLength(3);
+  expect(router.navigations).toHaveLength(2);
   for (const navigation of router.navigations) expect(navigation.opts).toEqual({ replace: true });
   const url = new URL(router.navigations.at(-1)?.to ?? "", "http://admin.test");
   expect(url.searchParams.get("active")).toBe("true");
@@ -301,7 +345,8 @@ test("AC-AVIEW-10 radio and date filters keep instants in the URL", async () => 
   renderIndex(item, page([{ id: "a", name: "A" }]), {
     query: Object.fromEntries(url.searchParams.entries()),
   });
-  expect(screen.getByLabelText<HTMLInputElement>("To").value).toBe("2026-11-28");
+  await user.click(screen.getByRole("button", { name: "Filters, 2 active" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("To")).value).toBe("2026-11-28");
 });
 
 test("AC-AVIEW-11 a combobox filter queries its read after 250 ms", async () => {
@@ -511,6 +556,48 @@ function leaf(value: string): [string, { key: string }] {
   return [value, { key: `leafAction.${value}` }];
 }
 
+test("AC-AVIEW-36 a phone shows every value of an extension's row, and its sort without a search", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const item = resource({
+    paths: { index: "/kit/items", create: null, detail: null },
+    index: table("kit_item_list", {
+      columns: [
+        column("template", null, "Name", { template: "{first} {last}", sort: "last" }),
+        column("template", null, "Place", { template: "{city}" }),
+        column("text", "phone", "Phone", {
+          badges: [{ when: { null: { row: "phone" } }, tone: "warning", text: text("No phone") }],
+        }),
+        column("date", "seen", "Seen"),
+      ],
+      sort: { keys: ["last"], default: "last" },
+    }),
+  });
+  const { router } = renderIndex(
+    item,
+    page([{ id: "a", first: "Mila", last: "Reed", city: "Bern", phone: null, seen: "2025-11-27" }]),
+  );
+  const row = screen.getByRole("row").textContent;
+  for (const said of ["Mila Reed", "Bern", "No phone", "Seen", "27 Nov 2025"]) {
+    expect(row).toContain(said);
+  }
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Filter and sort" }));
+  await user.click(screen.getByRole("combobox", { name: "Order" }));
+  await user.click(await screen.findByRole("option", { name: "Z to A" }));
+  await user.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(router.navigations.at(-1)?.to).toContain("sort=-last");
+});
+
+/** The items of a named list. */
+const itemsOf = (name: string) =>
+  within(screen.getByRole("list", { name }))
+    .getAllByRole("listitem")
+    .map((entry) => entry.textContent);
+
 test("AC-AVIEW-18 a checklist and a list of labels", () => {
   const item = resource({
     title: "name",
@@ -543,23 +630,18 @@ test("AC-AVIEW-18 a checklist and a list of labels", () => {
     leaf_actions: ["view", "edit"],
     capabilities: ["assets.view", "redirects.view"],
   });
-  const checklist = screen.getByRole("table", { name: "Leaf actions" });
-  const rows = Array.from(checklist.querySelectorAll("tr")).map((row) =>
-    Array.from(row.querySelectorAll("th, td")).map((cell) => cell.textContent),
-  );
-  expect(rows).toEqual([
-    ["View", "Allowed"],
-    ["Edit", "Allowed"],
-    ["Publish", "Not allowed"],
-    ["Delete", "Not allowed"],
-    ["Move", "Not allowed"],
+  expect(itemsOf("Leaf actions")).toEqual([
+    "View: Allowed",
+    "Edit: Allowed",
+    "Publish: Not allowed",
+    "Delete: Not allowed",
+    "Move: Not allowed",
   ]);
-  const list = screen.getByRole("list", { name: "Capabilities" });
-  expect(
-    within(list)
-      .getAllByRole("listitem")
-      .map((entry) => entry.textContent),
-  ).toEqual(["View assets", "View redirects"]);
+  expect(itemsOf("Capabilities: Allowed")).toEqual([
+    "View assets: Allowed",
+    "View redirects: Allowed",
+  ]);
+  expect(itemsOf("Capabilities: Not allowed")).toContain("Empty trash: Not allowed");
 });
 
 test("AC-AVIEW-19 a detail without controls renders no control", () => {
@@ -921,7 +1003,7 @@ test("AC-AVIEW-27 the error map, then the admin's error toasts", async () => {
   const errors = [
     new AdminError("conflict", 409, "conflict", {
       reason: "slug_taken",
-      details: { item: "Old promo", path: "/news/old-promo", site: "English" },
+      details: { clashes: [{ site: "demo-en", slug: "old-promo", path: "/news/old-promo" }] },
     }),
     new AdminError("permission_denied", 403, "denied"),
     new AdminError("internal", 500, "internal"),
@@ -942,9 +1024,9 @@ test("AC-AVIEW-27 the error map, then the admin's error toasts", async () => {
               "conflict:slug_taken": {
                 text: "{item} can't be restored: another item at this level now uses {path} on {site}.",
                 args: {
-                  item: { data: "error.details.item" },
-                  path: { data: "error.details.path" },
-                  site: { data: "error.details.site" },
+                  item: { row: "label" },
+                  path: { data: "error.clash.path" },
+                  site: { data: "error.clash.site" },
                 },
               },
             },
@@ -1102,6 +1184,21 @@ test("AC-AVIEW-32 the row controls' column needs a permission of one of its cont
   expect(headerTexts()).toEqual([...columns, "Actions"]);
   expect(screen.getByRole("button", { name: "Actions for /old-contact" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Delete /old-team" })).toBeTruthy();
+});
+
+test("a redirect to a page in the trash says so, and its deletion names no page", async () => {
+  const row = {
+    ...redirectRow("r1", "/old-team", { leaf: ABOUT }, "automatic"),
+    leaf: { id: ABOUT, title: null, path: null, in_trash: true },
+  };
+  renderIndex(redirectsResource(), page([row]), {
+    params: { site: "demo-en" },
+    session: sessionOf("ada"),
+  });
+  expect(bodyRows()[0]?.querySelectorAll("td")[1]?.textContent).toBe("Page in the trash");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Delete /old-team" }));
+  const confirm = await screen.findByRole("alertdialog");
+  expect(confirm.textContent).not.toContain("Visitors using");
 });
 
 test("AC-AVIEW-33 a select or radio filter without an all option gets one, named by its source", async () => {
@@ -1366,7 +1463,7 @@ test("AC-ASTATE-22 the user form's conflict offers Reload and Cancel, and Reload
     within(dialog)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Reload", "Cancel"]);
+  ).toEqual(["", "Cancel", "Reload"]);
   await user.click(within(dialog).getByRole("button", { name: "Reload" }));
   await waitFor(() => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ }).value).toBe("Paula P.");
@@ -1746,7 +1843,13 @@ test("AC-AVIEW-21 every way out of a show-once result reloads once and keeps the
 
     if (way === "Done") await user.click(within(dialog).getByRole("button", { name: "Done" }));
     else if (way === "Escape") await user.keyboard("{Escape}");
-    else await user.click(document.body);
+    else {
+      // The value shows only once: a press outside keeps it until it was copied.
+      await user.click(document.body);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      await user.click(within(dialog).getByRole("button", { name: "Copy token" }));
+      await user.click(document.body);
+    }
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
@@ -1862,7 +1965,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
   await waitFor(() => {
     expect(bodyRows().map((row) => row.dataset["key"])).toEqual(["t1", "t2"]);
   });
-  expect(screen.queryByText("The trash is empty.", { selector: "p" })).toBeNull();
+  expect(screen.queryByText("The trash is empty", { selector: "h2" })).toBeNull();
   expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
   expect(requests.at(-1)?.query).toEqual({ kind: "leaf", page: "1" });
   expect(new URLSearchParams(app.router.history.location.search).get("kind")).toBe("leaf");
@@ -1876,7 +1979,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
   // "Empty trash" counts what is left.
   await user.click(screen.getByRole("button", { name: "Empty trash" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Empty the trash?" });
-  expect(confirm.textContent).toContain("1 item is removed permanently");
+  expect(confirm.textContent).toContain("The item, its files");
   await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
   await waitFor(() => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -1888,7 +1991,7 @@ test("AC-AVIEW-24 after a restore the rows are read again: range, total, an empt
     expect(requests.at(-1)?.query).toEqual({});
   });
   await user.click(restoreButton("T2"));
-  expect(await screen.findByText("The trash is empty.", { selector: "p" })).toBeTruthy();
+  expect(await screen.findByText("The trash is empty", { selector: "h2" })).toBeTruthy();
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });

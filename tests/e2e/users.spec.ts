@@ -28,6 +28,8 @@ function userRow(page: Page, name: string): Locator {
 
 /** The cell of a row under the column header `header`. */
 async function cellOf(page: Page, row: Locator, header: string): Promise<Locator> {
+  // The headers are read at once: only a row that shows says the table is there.
+  await expect(row).toBeVisible();
   const headers = await page.getByRole("table").first().getByRole("columnheader").allTextContents();
   const index = headers.findIndex((text) => text.trim() === header);
   expect(index, `column ${header}`).toBeGreaterThanOrEqual(0);
@@ -274,7 +276,7 @@ test("AC-USER-10 the last administrator keeps her role", async ({ page }) => {
   expect(chosen.sort()).toEqual(["All sites in Brand B", "All sites in Oxleaf Demo"]);
 });
 
-test("unsaved role assignments survive a look at another tab", async ({ page }) => {
+test("AC-USER-14 unsaved role assignments survive a look at another tab", async ({ page }) => {
   await loginAs(page, "ada");
   await openDetail(page, "eddie", "Eddie Editor");
   await page.getByRole("tab", { name: "Roles" }).click();

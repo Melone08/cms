@@ -1,12 +1,15 @@
-import { useId, useState } from "react";
+import { CircleCheck, Globe } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import type { AdminData } from "../data/client";
 import { AdminError } from "../data/errors";
 import { siteOf, type SchemaDescription } from "../data/schema";
 import { t } from "../i18n";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { DialogActions } from "../ui/DialogActions";
 import { ProgressBar } from "../ui/ProgressBar";
-import { RadioGroup } from "../ui/RadioGroup";
+import { Notice } from "../ui/Notice";
+import { ChoiceCards } from "../ui/ChoiceCards";
 import { Select } from "../ui/Select";
 
 type Phase =
@@ -53,6 +56,7 @@ export function CopyFromSiteDialog({
   const [phase, setPhase] = useState<Phase>({ kind: "form" });
   const [wasOpen, setWasOpen] = useState(open);
   const reasonId = useId();
+  const formRef = useRef<HTMLDivElement>(null);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
@@ -62,6 +66,7 @@ export function CopyFromSiteDialog({
     }
   }
   const sourceName = siteOf(schema, source)?.site.name ?? source;
+  const siteName = siteOf(schema, site)?.site.name ?? site;
 
   const copy = async () => {
     setPhase({ kind: "running" });
@@ -109,6 +114,9 @@ export function CopyFromSiteDialog({
         if (!next) close();
       }}
       title={t("copy.title")}
+      // The views after the form have a button "Close" of their own.
+      closeButton={phase.kind === "form"}
+      initialFocus={() => formRef.current?.querySelector<HTMLElement>("[role=combobox]") ?? null}
     >
       {phase.kind === "running" ? (
         <div className="flex flex-col gap-2">
@@ -117,21 +125,21 @@ export function CopyFromSiteDialog({
         </div>
       ) : phase.kind === "done" ? (
         <div className="flex flex-col gap-4">
-          <p className="text-base text-text">
+          <Notice tone="success" icon={CircleCheck}>
             {t("copy.result", { f: phase.fields, b: phase.blocks, site: sourceName })}
-          </p>
-          <div className="flex justify-end">
+          </Notice>
+          <DialogActions>
             <Button variant="primary" onClick={close}>
               {t("common.close")}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       ) : phase.kind === "failed" ? (
         <div className="flex flex-col gap-4">
           <p role="alert" className="text-base text-danger">
             {t("copy.failed")}
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
+          <DialogActions>
             <Button onClick={close}>{t("common.close")}</Button>
             <Button
               variant="primary"
@@ -141,12 +149,13 @@ export function CopyFromSiteDialog({
             >
               {t("common.tryAgain")}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div ref={formRef} className="flex flex-col gap-4.5">
           <Select
             label={t("copy.source")}
+            icon={Globe}
             value={source}
             onValueChange={setSource}
             options={sources.map((entry) => ({
@@ -154,16 +163,25 @@ export function CopyFromSiteDialog({
               label: siteOf(schema, entry)?.site.name ?? entry,
             }))}
           />
-          <RadioGroup
+          <ChoiceCards
             label={t("copy.what")}
             value={mode}
             onValueChange={setMode}
             options={[
-              { value: "fill_empty", label: t("copy.fillEmpty") },
-              { value: "replace", label: t("copy.replace") },
+              {
+                value: "fill_empty",
+                label: t("copy.fillEmpty"),
+                description: t("copy.fillEmptyText", { site: siteName }),
+              },
+              {
+                value: "replace",
+                label: t("copy.replace"),
+                description: t("copy.replaceText", { site: siteName }),
+              },
             ]}
           />
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <p className="text-sm text-muted">{t("copy.note")}</p>
+          <DialogActions>
             {dirty ? (
               <span id={reasonId} className="text-sm text-muted">
                 {t("copy.saveFirst")}
@@ -180,7 +198,7 @@ export function CopyFromSiteDialog({
             >
               {t("copy.submit")}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       )}
     </Dialog>

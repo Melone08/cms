@@ -177,7 +177,7 @@ test(
     const times = await eachFresh(browser, baseURL, async (page) => {
       await page.goto("/admin/login");
       await page.getByLabel("Email").fill("ada@oxleaf.test");
-      await page.getByLabel("Password").fill(FIXTURE_PASSWORD);
+      await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD);
       return timed(
         () => page.getByRole("button", { name: "Sign in" }).click(),
         () =>

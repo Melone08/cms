@@ -1,13 +1,15 @@
-import { ActionBar } from "../app/ActionBar";
-import { Eye } from "lucide-react";
-import { useEffect, useState } from "react";
+import { clsx } from "clsx";
+import { EditorBar, UNDER_BAR } from "../app/ActionBar";
+import { CircleDashed, Eye, Link2, PanelRight, Pencil } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { siteAccess } from "../app/access";
 import { useAdminRouter } from "../app/adminRouter";
 import { useCurrentSite } from "../app/currentSite";
+import { DetailsPanel } from "../app/DetailsPanel";
 import { DetailsSection } from "../app/DetailsSection";
 import { previousScreen } from "../app/history";
+import { saveAndPublish } from "../app/LeafWorkflow";
 import { panelUrl } from "../app/panelQuery";
-import { ScreenHeading } from "../app/ScreenHeading";
 import type { ViewProps } from "../app/views";
 import { useData } from "../data/context";
 import {
@@ -21,14 +23,18 @@ import { useVersionWatcher } from "../data/version";
 import { controlId } from "../form/Field";
 import { useUnsavedGuard } from "../form/guard";
 import { LeafFormView } from "../form/LeafFormView";
+import { SLUG_PATH } from "../form/types";
 import { createLeafForm, useFormState, useLeafForm, type LeafForm } from "../form/model";
-import { SlugField } from "../form/SlugField";
+import { SlugField, SlugPath } from "../form/SlugField";
 import { blankFields } from "../form/blank";
 import { pickLabel, t, useLanguage } from "../i18n";
+import { RAIL, useMediaQuery, WIDE } from "../lib/media";
 import { isShortcut, modalOpen } from "../lib/shortcuts";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { useToasts } from "../ui/Toast";
+
+const DETAILS_ID = "leaf-details";
 
 interface ParentSummary {
   leaf: string;
@@ -124,76 +130,157 @@ function Creator({
       ? `/admin/sites/${site}`
       : panelUrl(site, breadcrumb.panel));
   const heading = t("leaf.create.title", { type: typeLabel });
+  const phone = !useMediaQuery(RAIL);
+  const wide = useMediaQuery(WIDE);
+  // Beside the form when there is room, below it on a phone, and over the screen in between.
+  const tablet = !phone && !wide;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  if (!tablet && detailsOpen) setDetailsOpen(false);
+  const editSlug = useRef(false);
+  useEffect(() => {
+    if (!detailsOpen || !editSlug.current) return;
+    editSlug.current = false;
+    document.getElementById(controlId(SLUG_PATH))?.focus();
+  }, [detailsOpen]);
+  const fullLabel = useMediaQuery("(width >= 28rem)");
+  const preview = (
+    <>
+      <Button
+        variant="ghost"
+        className="max-md:w-control max-md:px-0"
+        aria-disabled
+        aria-describedby="create-preview-reason"
+      >
+        <Icon icon={Eye} name="eye" />
+        <span className="max-md:sr-only">{t("leaf.preview")}</span>
+      </Button>
+      <span id="create-preview-reason" className="sr-only">
+        {t("leaf.create.previewReason")}
+      </span>
+    </>
+  );
 
   return (
     <section className="flex flex-col">
-      <ActionBar sticky>
-        <ScreenHeading title={heading} />
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          onClick={() => {
-            void router.navigate(cancelTarget);
-          }}
-        >
-          {t("common.cancel")}
-        </Button>
-        <Button variant="ghost" aria-disabled aria-describedby="create-preview-reason">
-          <Icon icon={Eye} name="eye" />
-          {t("leaf.preview")}
-        </Button>
-        <span id="create-preview-reason" className="sr-only">
-          {t("leaf.create.previewReason")}
-        </span>
-        <Button
-          variant={mayPublish ? "secondary" : "primary"}
-          busy={busy}
-          onClick={() => {
-            void form.saveNow();
-          }}
-        >
-          {t("leaf.save")}
-        </Button>
-        {mayPublish ? (
-          <Button
-            variant="primary"
-            busy={busy}
-            onClick={() => {
-              void form.publish();
-            }}
-          >
-            {t("leaf.saveAndPublish")}
-          </Button>
-        ) : null}
-      </ActionBar>
-      <div className="-mb-6 flex flex-col xl:-mr-6 xl:min-h-[calc(100vh-7.75rem)] xl:flex-row">
-        <div className="flex max-w-3xl min-w-0 flex-1 flex-col pt-4 pb-6 xl:pr-6">
-          <LeafFormView
-            form={form}
-            title={title === "" ? t("common.untitled") : title}
-            readOnly={false}
-            editShared
-            groupName={place?.group.name ?? ""}
-            leaf={null}
-          />
+      <EditorBar
+        title={heading}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                void router.navigate(cancelTarget);
+              }}
+            >
+              {t("common.cancel")}
+            </Button>
+            {phone ? null : preview}
+            {tablet ? (
+              <Button
+                id={DETAILS_ID}
+                className="w-control px-0"
+                title={t("leaf.details")}
+                aria-haspopup="dialog"
+                aria-expanded={detailsOpen}
+                onClick={() => {
+                  setDetailsOpen(true);
+                }}
+              >
+                <Icon icon={PanelRight} name="panel-right" />
+                <span className="sr-only">{t("leaf.details")}</span>
+              </Button>
+            ) : null}
+            <Button
+              variant={mayPublish ? "secondary" : "primary"}
+              busy={busy}
+              className="max-md:flex-1"
+              onClick={() => {
+                void form.saveNow();
+              }}
+            >
+              {t("leaf.save")}
+            </Button>
+            {mayPublish ? (
+              <Button
+                variant="primary"
+                busy={busy}
+                onClick={() => {
+                  void form.publish();
+                }}
+                {...saveAndPublish(fullLabel)}
+              />
+            ) : null}
+          </>
+        }
+        // A phone has no room for it among the actions, so it stands beside the title.
+        menu={phone ? preview : null}
+      />
+      <div
+        className={clsx(
+          "-mx-gutter -mb-gutter flex flex-col pb-dock xl:flex-row",
+          UNDER_BAR.minHeight,
+        )}
+      >
+        <div className="min-w-0 flex-1 px-gutter pt-4 pb-6">
+          <div className="mx-auto max-w-209">
+            <LeafFormView
+              form={form}
+              title={title === "" ? t("common.untitled") : title}
+              readOnly={false}
+              editShared
+              groupName={place?.group.name ?? ""}
+              leaf={null}
+              onRevealSlug={() => {
+                if (tablet) setDetailsOpen(true);
+              }}
+            />
+          </div>
         </div>
-        <aside
-          aria-label={t("leaf.details")}
-          className="-mx-6 grid grid-cols-2 border-t border-border-default bg-surface xl:mx-0 xl:ml-auto xl:flex xl:w-80 xl:shrink-0 xl:flex-col xl:border-t-0 xl:border-l"
+        {tablet && type.routable ? (
+          <div className="sticky bottom-0 flex min-h-14 items-center gap-2.5 border-t border-border-default bg-surface-subtle px-gutter">
+            <span className="shrink-0 text-muted">
+              <Icon icon={Link2} name="link-2" />
+            </span>
+            <SlugPath form={form} parentPath={parent?.path ?? ""} />
+            <Button
+              variant="link"
+              className="ml-auto shrink-0"
+              onClick={() => {
+                editSlug.current = true;
+                setDetailsOpen(true);
+              }}
+            >
+              {t("leaf.editSlug")}
+              <Icon icon={Pencil} name="pencil" />
+            </Button>
+          </div>
+        ) : null}
+        <DetailsPanel
+          column={wide}
+          below={phone}
+          open={detailsOpen}
+          onClose={() => {
+            setDetailsOpen(false);
+          }}
+          fallbackFocus={() => document.getElementById(DETAILS_ID)}
         >
           <DetailsSection title={t("details.status")} data-section="status">
-            <p className="text-base text-muted">{t("leaf.notSaved")}</p>
+            <div className="flex flex-col gap-1">
+              <p className="flex items-center gap-2 text-base text-text">
+                <span className="inline-flex text-muted">
+                  <Icon icon={CircleDashed} name="circle-dashed" />
+                </span>
+                {t("leaf.notSaved")}
+              </p>
+              <p className="text-sm text-muted">{t("leaf.create.previewReason")}</p>
+            </div>
           </DetailsSection>
           {type.routable ? (
-            <DetailsSection
-              title={t("details.url")}
-              data-section="url"
-              className="max-xl:border-l max-xl:border-border-default"
-            >
+            <DetailsSection title={t("details.url")} data-section="url">
               <SlugField form={form} parentPath={parent?.path ?? ""} disabled={false} />
             </DetailsSection>
           ) : null}
-        </aside>
+        </DetailsPanel>
       </div>
       <Guard form={form} title={title === "" ? t("common.untitled") : title} />
     </section>

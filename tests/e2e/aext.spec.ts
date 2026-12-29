@@ -69,6 +69,7 @@ test(
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pages");
 
     await expect(sidebar(page).getByRole("link")).toHaveText([
+      "View site",
       "Pages",
       "News",
       "Categories",

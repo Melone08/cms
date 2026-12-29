@@ -1,68 +1,155 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { clsx } from "clsx";
-import { Check, ChevronRight } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { Check, ChevronRight, X, type LucideIcon } from "lucide-react";
+import { Fragment, useId, type ReactElement, type ReactNode } from "react";
+import { t } from "../i18n";
+import { RAIL, useMediaQuery } from "../lib/media";
 import { Icon } from "./Icon";
 
 export interface MenuItem {
   label: string;
+  icon?: LucideIcon;
   /** Runs when the item is chosen; an item with `children` opens its submenu instead. */
   onSelect?: () => void;
   /** Shown but not available (`aria-disabled`). */
   disabled?: boolean;
   /** Why the item is not available: its accessible description. */
   description?: string;
+  /** The key that does the same, at the end of the item; a phone leaves it out. */
+  shortcut?: string;
   /** The items of a submenu. */
   children?: readonly MenuItem[];
   /** The item destroys or takes something away: its text is `danger` (admin-visual.md 5). */
   danger?: boolean;
+  /** The item turns something on or off, or is one of a few states; it shows a check while on. */
+  checked?: boolean;
+  /** The item starts a group: a rule divides it from the item above. */
+  startsGroup?: boolean;
 }
 
 const TRIGGER =
-  "inline-flex h-8 items-center gap-2 rounded-md px-2 text-base text-text hover:bg-surface-sunken data-popup-open:bg-surface-sunken";
+  "inline-flex h-control items-center gap-2 rounded-md px-2.5 text-base text-text hover:bg-surface-sunken data-popup-open:bg-surface-sunken";
 const POPUP =
-  "min-w-48 rounded-lg border border-border-default bg-surface-raised py-1 text-text shadow-overlay outline-none";
+  "min-w-56 border border-border-default bg-surface-raised p-[5px] text-text shadow-overlay outline-none";
 const ITEM =
-  "flex cursor-default items-center justify-between gap-3 px-3 py-1.5 text-base outline-none data-disabled:text-muted data-highlighted:bg-accent-subtle";
+  "flex min-h-control items-center justify-between gap-3 rounded-sm px-[11px] py-1.5 text-base outline-none data-disabled:text-muted data-highlighted:bg-surface-sunken max-md:text-md";
+
+/** On a phone a menu is a sheet at the bottom of the screen; its shadow dims the rest. */
+export const SHEET_POSITION =
+  "z-50 max-md:fixed! max-md:inset-x-0! max-md:top-auto! max-md:bottom-0! max-md:transform-none!";
+export const SHEET =
+  "max-md:max-h-[85dvh] max-md:overflow-y-auto max-md:border-x-0 max-md:border-b-0 max-md:px-[18px] max-md:pt-3 max-md:pb-5 max-md:shadow-[0_0_0_100vmax_var(--color-overlay)] max-md:before:mx-auto max-md:before:mb-3 max-md:before:block max-md:before:h-1 max-md:before:w-[34px] max-md:before:rounded-full max-md:before:bg-border-raised";
+
+/** The title of a sheet, which the menu's accessible name already holds. */
+function SheetTitle({ children }: { children: string }) {
+  return (
+    <p
+      aria-hidden="true"
+      className="truncate pr-12 pb-2 pl-[11px] text-dialog font-semibold md:hidden"
+    >
+      {children}
+    </p>
+  );
+}
+
+/** "Close" in the corner of a sheet: an item, since a menu holds nothing else, after the others. */
+function SheetClose() {
+  const phone = !useMediaQuery(RAIL);
+  if (!phone) return null;
+  return (
+    <Base.Item
+      aria-label={t("common.close")}
+      className="absolute top-3.5 right-2.5 inline-flex size-control items-center justify-center rounded-md text-body outline-none data-highlighted:bg-surface-sunken"
+    >
+      <Icon icon={X} name="x" />
+    </Base.Item>
+  );
+}
+
+function ItemText({ item, descriptionId }: { item: MenuItem; descriptionId: string | undefined }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      {item.icon === undefined ? null : (
+        <span className={item.danger === true ? undefined : "text-muted"}>
+          <Icon icon={item.icon} name="item" />
+        </span>
+      )}
+      <span className="flex flex-col">
+        {item.label}
+        {descriptionId === undefined ? null : (
+          <span id={descriptionId} aria-hidden="true" className="text-sm">
+            {item.description}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
 
 function Items({ items }: { items: readonly MenuItem[] }) {
   const baseId = useId();
-  return items.map((item, index) =>
-    item.children === undefined ? (
-      <Base.Item
-        key={item.label}
-        disabled={item.disabled}
-        onClick={item.onSelect}
-        aria-describedby={item.description === undefined ? undefined : `${baseId}-${String(index)}`}
-        className={clsx(ITEM, item.danger === true && "text-danger data-disabled:text-muted")}
-      >
-        {item.description === undefined ? (
-          item.label
+  const descriptionId = (item: MenuItem, index: number) =>
+    item.description === undefined ? undefined : `${baseId}-${String(index)}`;
+  return items.map((item, index) => (
+    <Fragment key={item.label}>
+      {item.startsGroup === true ? (
+        <Base.Separator className="mx-[5px] my-px h-px bg-border-default max-md:my-1.5" />
+      ) : null}
+      {item.children === undefined ? (
+        item.checked === undefined ? (
+          <Base.Item
+            disabled={item.disabled}
+            onClick={item.onSelect}
+            aria-describedby={descriptionId(item, index)}
+            className={clsx(ITEM, item.danger === true && "text-danger data-disabled:text-muted")}
+          >
+            <ItemText item={item} descriptionId={descriptionId(item, index)} />
+            {item.shortcut === undefined ? null : (
+              <span aria-hidden="true" className="text-sm text-muted max-md:hidden">
+                {item.shortcut}
+              </span>
+            )}
+          </Base.Item>
         ) : (
-          <span className="flex flex-col">
-            {item.label}
-            <span id={`${baseId}-${String(index)}`} aria-hidden="true" className="text-sm">
-              {item.description}
+          <Base.CheckboxItem
+            checked={item.checked}
+            closeOnClick
+            disabled={item.disabled}
+            onClick={item.onSelect}
+            className={ITEM}
+          >
+            <ItemText item={item} descriptionId={undefined} />
+            <Base.CheckboxItemIndicator className="text-accent">
+              <Icon icon={Check} name="check" />
+            </Base.CheckboxItemIndicator>
+          </Base.CheckboxItem>
+        )
+      ) : (
+        <Base.SubmenuRoot>
+          <Base.SubmenuTrigger disabled={item.disabled} className={ITEM}>
+            <span className="flex items-center gap-2.5">
+              {item.icon === undefined ? null : (
+                <span className="text-muted">
+                  <Icon icon={item.icon} name="item" />
+                </span>
+              )}
+              {item.label}
             </span>
-          </span>
-        )}
-      </Base.Item>
-    ) : (
-      <Base.SubmenuRoot key={item.label}>
-        <Base.SubmenuTrigger disabled={item.disabled} className={ITEM}>
-          {item.label}
-          <Icon icon={ChevronRight} name="chevron-right" />
-        </Base.SubmenuTrigger>
-        <Base.Portal>
-          <Base.Positioner sideOffset={4} className="z-40">
-            <Base.Popup className={POPUP}>
-              <Items items={item.children} />
-            </Base.Popup>
-          </Base.Positioner>
-        </Base.Portal>
-      </Base.SubmenuRoot>
-    ),
-  );
+            <Icon icon={ChevronRight} name="chevron-right" />
+          </Base.SubmenuTrigger>
+          <Base.Portal>
+            <Base.Positioner sideOffset={4} className={SHEET_POSITION}>
+              <Base.Popup className={clsx(POPUP, SHEET)}>
+                <SheetTitle>{item.label.replace(/…$/, "")}</SheetTitle>
+                <Items items={item.children} />
+                <SheetClose />
+              </Base.Popup>
+            </Base.Positioner>
+          </Base.Portal>
+        </Base.SubmenuRoot>
+      )}
+    </Fragment>
+  ));
 }
 
 /**
@@ -76,10 +163,12 @@ export function Menu({
   open,
   onOpenChange,
   triggerClassName,
+  triggerRender,
   triggerTabIndex,
   finalFocus,
   align = "end",
   triggerId,
+  sheetTitle,
 }: {
   label: string;
   trigger: ReactNode;
@@ -89,10 +178,14 @@ export function Menu({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
+  /** The button of a toolbar, for a menu among its controls. */
+  triggerRender?: ReactElement;
   triggerTabIndex?: number;
   /** Where focus goes when the menu closes; the trigger when it returns `true` or is absent. */
   finalFocus?: () => HTMLElement | boolean | null;
   align?: "start" | "end";
+  /** The heading of the menu as a sheet, on a phone. */
+  sheetTitle?: string;
 }) {
   return (
     <Base.Root
@@ -107,6 +200,7 @@ export function Menu({
     >
       <Base.Trigger
         id={triggerId}
+        {...(triggerRender === undefined ? {} : { render: triggerRender })}
         aria-label={label}
         tabIndex={triggerTabIndex}
         className={triggerClassName ?? TRIGGER}
@@ -114,12 +208,14 @@ export function Menu({
         {trigger}
       </Base.Trigger>
       <Base.Portal>
-        <Base.Positioner sideOffset={4} align={align} className="z-40">
+        <Base.Positioner sideOffset={4} align={align} className={SHEET_POSITION}>
           <Base.Popup
-            className={POPUP}
+            className={clsx(POPUP, SHEET)}
             {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() })}
           >
+            {sheetTitle === undefined ? null : <SheetTitle>{sheetTitle}</SheetTitle>}
             <Items items={items} />
+            {sheetTitle === undefined ? null : <SheetClose />}
           </Base.Popup>
         </Base.Positioner>
       </Base.Portal>
@@ -129,7 +225,8 @@ export function Menu({
 
 export interface RadioMenuGroup {
   label: string;
-  items: readonly { value: string; label: string }[];
+  /** `note` stands at the end of an item, muted. */
+  items: readonly { value: string; label: string; note?: string | undefined }[];
 }
 
 /**
@@ -144,6 +241,7 @@ export function RadioMenu({
   onValueChange,
   triggerClassName,
   restoreFocus,
+  sheetTitle,
 }: {
   label: string;
   trigger: ReactNode;
@@ -152,6 +250,8 @@ export function RadioMenu({
   onValueChange: (value: string) => void;
   triggerClassName?: string;
   restoreFocus?: () => boolean;
+  /** The heading of the menu as a sheet, on a phone. */
+  sheetTitle?: string;
 }) {
   return (
     <Base.Root>
@@ -159,14 +259,15 @@ export function RadioMenu({
         {trigger}
       </Base.Trigger>
       <Base.Portal>
-        <Base.Positioner sideOffset={4} align="start" className="z-40">
+        <Base.Positioner sideOffset={4} align="start" className={SHEET_POSITION}>
           <Base.Popup
-            className={POPUP}
+            className={clsx(POPUP, SHEET, "md:max-h-(--available-height) md:overflow-y-auto")}
             {...(restoreFocus === undefined ? {} : { finalFocus: () => restoreFocus() })}
           >
+            {sheetTitle === undefined ? null : <SheetTitle>{sheetTitle}</SheetTitle>}
             {groups.map((group) => (
               <Base.Group key={group.label} className="py-1">
-                <Base.GroupLabel className="px-3 py-1 text-xs font-medium text-muted">
+                <Base.GroupLabel className="px-[11px] py-1 text-xs font-medium text-muted">
                   {group.label}
                 </Base.GroupLabel>
                 <Base.RadioGroup
@@ -190,11 +291,15 @@ export function RadioMenu({
                         </span>
                         {item.label}
                       </span>
+                      {item.note === undefined ? null : (
+                        <span className="text-sm text-muted">{item.note}</span>
+                      )}
                     </Base.RadioItem>
                   ))}
                 </Base.RadioGroup>
               </Base.Group>
             ))}
+            {sheetTitle === undefined ? null : <SheetClose />}
           </Base.Popup>
         </Base.Positioner>
       </Base.Portal>

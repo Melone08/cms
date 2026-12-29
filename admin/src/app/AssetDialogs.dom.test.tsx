@@ -17,8 +17,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const OFFICE: SelectedAsset = { id: "asset-office", filename: "office.png" };
-const BANNER: SelectedAsset = { id: "asset-banner", filename: "unused-banner.webp" };
+const OFFICE: SelectedAsset = { id: "asset-office", filename: "office.png", folder: "images" };
+const BANNER: SelectedAsset = {
+  id: "asset-banner",
+  filename: "unused-banner.webp",
+  folder: "images",
+};
 
 /** The bulk "Delete" dialog of the library over `assets`; `rerender` hands it another selection. */
 function renderDialog(assets: readonly SelectedAsset[], answers: Record<string, Answer>) {
@@ -44,7 +48,7 @@ const usageReads = (data: ReturnType<typeof createDataStub>) =>
 
 const unused = () => Promise.resolve({ total: 0, hidden: 0, items: [] });
 
-test("the bulk Delete of the library keeps the selection it opened with: a new render reads no usage again and a cleared selection keeps the list", async () => {
+test("the bulk Delete of the library keeps the selection it opened with: a new render reads no usage again", async () => {
   const { data, rerender } = renderDialog([OFFICE, BANNER], { asset_usages: unused });
   const dialog = await screen.findByRole("alertdialog", { name: "Move 2 items to the trash?" });
   const confirm = within(dialog).getByRole("button", { name: "Move to trash" });
@@ -56,8 +60,6 @@ test("the bulk Delete of the library keeps the selection it opened with: a new r
   rerender([]);
 
   expect(screen.getByRole("alertdialog", { name: "Move 2 items to the trash?" })).toBeTruthy();
-  expect(within(dialog).getByText("office.png")).toBeTruthy();
-  expect(within(dialog).getByText("unused-banner.webp")).toBeTruthy();
   expect(usageReads(data)).toBe(2);
 });
 
@@ -91,13 +93,14 @@ test("a failed usage read of the bulk Delete is unknown, never unused: Move to t
   expect(usageReads(data)).toBe(3);
 });
 
-test("a bulk Delete that fails for one asset says so, and the success toast counts only the others", async () => {
+test("a bulk Delete that fails for one asset says so, and Undo restores only the others", async () => {
   const { data, onDone } = renderDialog([OFFICE, BANNER], {
     asset_usages: unused,
     asset_delete: (input) =>
       (input as { asset: string }).asset === OFFICE.id
         ? Promise.reject(new AdminError("internal", 500, "boom"))
         : Promise.resolve({}),
+    asset_restore: () => Promise.resolve({}),
   });
   const dialog = await screen.findByRole("alertdialog", { name: "Move 2 items to the trash?" });
   const confirm = within(dialog).getByRole("button", { name: "Move to trash" });
@@ -111,6 +114,12 @@ test("a bulk Delete that fails for one asset says so, and the success toast coun
   expect(await screen.findByText("Something went wrong. Try again.")).toBeTruthy();
   expect(data.calls.filter((call) => call.name === "asset_delete")).toHaveLength(2);
   expect(onDone).toHaveBeenCalledTimes(1);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Undo" }));
+  expect(await screen.findByText("Undone.")).toBeTruthy();
+  expect(
+    data.calls.filter((call) => call.name === "asset_restore").map((call) => call.input),
+  ).toEqual([{ asset: BANNER.id }]);
 });
 
 test("a bulk Delete where every asset fails shows no success toast", async () => {
@@ -140,7 +149,9 @@ test("an asset whose usage read is refused shows the refusal under it without Tr
   });
   const dialog = await screen.findByRole("alertdialog", { name: "Move 2 items to the trash?" });
 
-  expect(await within(dialog).findByText("This item doesn't exist.")).toBeTruthy();
+  expect(
+    await within(dialog).findByText("unused-banner.webp · This item doesn't exist."),
+  ).toBeTruthy();
   expect(within(dialog).queryByRole("alert")).toBeNull();
   const confirm = within(dialog).getByRole("button", { name: "Move to trash" });
   expect(confirm).toHaveProperty("disabled", false);
@@ -175,7 +186,7 @@ test("Move to folder keeps the selection it opened with: a reload that empties t
   );
   const { rerender } = render(tree([OFFICE, BANNER]));
   const user = userEvent.setup();
-  const dialog = await screen.findByRole("dialog", { name: "Move to folder" });
+  const dialog = await screen.findByRole("dialog", { name: "Move 2 items to a folder" });
   await user.click(within(dialog).getByRole("combobox", { name: "Folder" }));
   await user.click(await screen.findByRole("option", { name: "archive" }));
 

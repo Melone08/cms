@@ -3,6 +3,9 @@
 import type { ScreenState } from "./adminRouter";
 import { pickLabel, t, type Language } from "../i18n";
 import { contentTypeOf, panelOf, type SchemaDescription, type SitePlace } from "../data/schema";
+import { screenErrorView } from "../data/errors";
+import { plain } from "../data/resources";
+import type { ResourceDescription } from "../resource/types";
 import type { Crumb } from "../ui/Breadcrumbs";
 import { panelUrl } from "./panelQuery";
 
@@ -20,13 +23,15 @@ function asBreadcrumb(value: unknown): LeafBreadcrumb {
   };
 }
 
-/** The panel the leaf of the edit screen belongs to. */
+const LEAF_VIEWS = new Set(["leaf.edit", "leaf.create", "leaf.revisions"]);
+
+/** The panel the leaf of an edit, create or history screen belongs to. */
 export function leafPanel(screen: ScreenState): string | null {
-  if (screen.error !== null || screen.view !== "leaf.edit") return null;
+  if (screen.error !== null || !LEAF_VIEWS.has(screen.view ?? "")) return null;
   return asBreadcrumb(screen.props["breadcrumb"]).panel;
 }
 
-/** The crumbs from the panel down to the leaf's parent: the panel, then each ancestor. */
+/** The crumbs above the leaf: its panel, then the leaves between that and the leaf. */
 function leafTrail(
   breadcrumb: LeafBreadcrumb,
   schema: SchemaDescription,
@@ -49,7 +54,6 @@ function leafTrail(
 const FIXED: Readonly<Record<string, Parameters<typeof t>[0]>> = {
   assets: "nav.assets",
   users: "nav.users",
-  "user.invite": "nav.users",
   audit: "nav.audit",
   account: "nav.account",
   "account.tokens": "nav.tokens",
@@ -67,14 +71,65 @@ function folderTrail(folder: string): (Crumb & { path: string })[] {
   });
 }
 
-/** The breadcrumbs of the current screen; none on an error screen. */
+/** The handle of the extension resource a screen shows: `shop.variants`. */
+export function resourceHandle(screen: ScreenState): string {
+  return `${screen.params["namespace"] ?? ""}.${screen.params["resource"] ?? ""}`;
+}
+
+/** The crumbs of an extension's screen: its resource, then the record or the form below it. */
+function extensionTrail(screen: ScreenState, description: ResourceDescription): Crumb[] {
+  const handle = resourceHandle(screen);
+  const resource = description.resources.find((entry) => entry.handle === handle);
+  if (resource === undefined) return [];
+  const label = plain(resource.label);
+  if (screen.screen === "resource.index") return [{ label }];
+  const index: Crumb = { label, to: `/admin${resource.paths.index}` };
+  if (screen.screen === "resource.detail") {
+    // The title may be a number, or a member of a member.
+    const title = ["data", "record", ...(resource.title ?? "").split(".")].reduce<unknown>(
+      (value, key) =>
+        typeof value === "object" && value !== null
+          ? (value as Record<string, unknown>)[key]
+          : undefined,
+      screen.props,
+    );
+    return [
+      index,
+      { label: typeof title === "string" || typeof title === "number" ? String(title) : "" },
+    ];
+  }
+  const title = resource.create?.title ?? null;
+  return [
+    index,
+    { label: title === null ? t("list.add", { type: plain(resource.singular) }) : plain(title) },
+  ];
+}
+
+/**
+ * The breadcrumbs of the current screen. Of a screen that failed to load or refuses the item only
+ * the panel or the screen itself is known; what was not found or is denied has none, since its
+ * place may not be told.
+ */
 export function crumbsFor(
   screen: ScreenState,
   schema: SchemaDescription | null,
   place: SitePlace | null,
   language: Language,
+  description: ResourceDescription,
 ): Crumb[] {
-  if (screen.error !== null || screen.screen === null) return [];
+  if (screen.screen === null) return [];
+  if (screen.error !== null) {
+    const view = screenErrorView(screen.error.kind);
+    if (view !== "load" && view !== "not_allowed") return [];
+    const handle = screen.params["panel"];
+    if (handle !== undefined) {
+      const panel =
+        schema === null || place === null ? null : panelOf(schema, place.group.handle, handle);
+      return panel === null ? [] : [{ label: pickLabel(panel.label, language) }];
+    }
+    const fixed = FIXED[screen.screen];
+    return fixed === undefined ? [] : [{ label: t(fixed) }];
+  }
   const props = screen.props;
   if (screen.view === "panel.list" || screen.view === "panel.tree") {
     if (schema === null || place === null) return [];
@@ -86,6 +141,11 @@ export function crumbsFor(
     const leaf = (props["leaf"] ?? {}) as { title?: string; leaf?: string };
     const title = leaf.title === undefined || leaf.title === "" ? t("common.untitled") : leaf.title;
     const trail = leafTrail(asBreadcrumb(props["breadcrumb"]), schema, place, language);
+    const { panel } = asBreadcrumb(props["breadcrumb"]);
+    // A single panel is its leaf: one crumb says both.
+    if (panel !== null && panelOf(schema, place.group.handle, panel)?.kind === "single") {
+      trail.pop();
+    }
     if (screen.view === "leaf.edit") return [...trail, { label: title }];
     return [
       ...trail,
@@ -97,26 +157,9 @@ export function crumbsFor(
     if (schema === null || place === null) return [];
     const handle = props["content_type"];
     const type = contentTypeOf(schema, typeof handle === "string" ? handle : null);
-    const parentProp: unknown = props["parent"];
-    const parent =
-      typeof parentProp === "object" && parentProp !== null
-        ? (parentProp as { leaf?: string; title?: string })
-        : null;
     const trail = leafTrail(asBreadcrumb(props["breadcrumb"]), schema, place, language);
-    const parentCrumb: Crumb[] =
-      parent === null || parent.leaf === undefined
-        ? []
-        : [
-            {
-              label:
-                parent.title === undefined || parent.title === ""
-                  ? t("common.untitled")
-                  : parent.title,
-              to: `/admin/sites/${place.site.handle}/leaves/${parent.leaf}`,
-            },
-          ];
     const label = type === null ? "" : pickLabel(type.label, language);
-    return [...trail, ...parentCrumb, { label: t("leaf.create.title", { type: label }) }];
+    return [...trail, { label: t("leaf.create.title", { type: label }) }];
   }
   if (screen.screen === "assets") {
     const folder = screen.query["folder"] ?? "";
@@ -149,6 +192,8 @@ export function crumbsFor(
         : undefined;
     return typeof text === "string" ? text : "";
   };
+  if (screen.screen === "user.invite") return [users, { label: t("users.invite") }];
+  if (screen.screen.startsWith("resource.")) return extensionTrail(screen, description);
   if (screen.screen === "roles") return [users, { label: t("nav.roles") }];
   if (screen.screen === "role.detail") {
     return [

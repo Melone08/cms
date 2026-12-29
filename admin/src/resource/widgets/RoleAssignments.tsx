@@ -2,14 +2,17 @@
 // panels the signed-in user holds (an administrator, who holds every core capability, is offered
 // every role); the server checks every assignment again.
 
+import { ChevronDown, Plus, X } from "lucide-react";
 import { useId } from "react";
 import type { PanelDescription, SchemaDescription } from "../../data/schema";
 import { useSchema } from "../../data/schema";
 import { useSession, type SessionData } from "../../data/session";
 import { currentLanguage, pickLabel, t } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { FIELD } from "../../ui/field";
 import { Checkbox } from "../../ui/Checkbox";
 import { Fieldset } from "../../ui/Fieldset";
+import { Icon } from "../../ui/Icon";
 import { InlineError } from "../../ui/InlineError";
 import { groupName, siteName } from "../texts";
 
@@ -104,6 +107,20 @@ function scopeText(schema: SchemaDescription | null, scope: Assignment["scope"])
     : group;
 }
 
+/** The scope of an assignment, and the panels it is limited to. */
+function partsOf(assignment: Assignment, schema: SchemaDescription | null): string[] {
+  const parts = [scopeText(schema, assignment.scope)];
+  if (assignment.panels !== "all") {
+    const group = groupOfScope(schema, assignment.scope);
+    parts.push(
+      t("widget.roles.panelsLine", {
+        panels: assignment.panels.map((panel) => panelName(schema, group, panel)).join(", "),
+      }),
+    );
+  }
+  return parts;
+}
+
 /** "Editor · Oxleaf Demo · Panels: News": one line per assignment. */
 export function assignmentLines(
   value: unknown,
@@ -114,31 +131,37 @@ export function assignmentLines(
     const role =
       roles.find((candidate) => candidate.handle === assignment.role)?.label ??
       humanizeHandle(assignment.role);
-    const parts = [role, scopeText(schema, assignment.scope)];
-    if (assignment.panels !== "all") {
-      const group = groupOfScope(schema, assignment.scope);
-      parts.push(
-        t("widget.roles.panelsLine", {
-          panels: assignment.panels.map((panel) => panelName(schema, group, panel)).join(", "),
-        }),
-      );
-    }
-    return parts.join(" · ");
+    return [role, ...partsOf(assignment, schema)].join(" · ");
   });
 }
 
-/** The read-only summary: one line per assignment. */
+/** A scope alone, as a role lists its holders: "Oxleaf Demo · Panels: News". */
+function scopeLine(value: unknown, row: unknown, schema: SchemaDescription | null): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const panels = typeof row === "object" && row !== null && "panels" in row ? row.panels : "all";
+  const [assignment] = assignmentsOf([{ role: "", scope: value, panels }]);
+  return assignment === undefined ? null : partsOf(assignment, schema).join(" · ");
+}
+
+/**
+ * The read-only summary: one line per assignment, or, for the scope of a role's holder, that scope
+ * with the panels of its row.
+ */
 export function RoleAssignmentsSummary({
   value,
   roles = [],
+  row,
 }: {
   value: unknown;
   roles?: readonly RoleOption[];
+  row?: unknown;
 }) {
   const schema = useSchema();
+  const scope = scopeLine(value, row, schema);
+  if (scope !== null) return <span>{scope}</span>;
   const lines = assignmentLines(value, schema, roles);
   return (
-    <span className="flex flex-col">
+    <span className="flex flex-col gap-0.5">
       {lines.map((line, index) => (
         <span key={index}>{line}</span>
       ))}
@@ -229,18 +252,59 @@ export function assignmentsProblem(value: unknown, required: boolean): string | 
   return null;
 }
 
-const SELECT =
-  "h-8 min-w-48 rounded-md border border-border-strong bg-surface px-2.5 text-base text-text";
+/** A select of the platform: a phone opens its own list of roles. */
+function Choice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-[7px]">
+      <label htmlFor={id} className="text-base font-medium text-text">
+        {label}
+      </label>
+      <span className="relative flex items-center">
+        <select
+          id={id}
+          className={`${FIELD} h-field w-full appearance-none truncate pr-9`}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <span className="pointer-events-none absolute right-3 text-muted">
+          <Icon icon={ChevronDown} name="chevron-down" />
+        </span>
+      </span>
+    </div>
+  );
+}
 
 /** The editor of role assignments. */
 export function RoleAssignmentsEditor({
   label,
+  hideLabel = false,
   value,
   onChange,
   roles,
   error,
 }: {
   label: string;
+  /** The heading above says the same. */
+  hideLabel?: boolean;
   value: unknown;
   onChange: (value: Assignment[]) => void;
   roles: readonly RoleOption[];
@@ -248,7 +312,6 @@ export function RoleAssignmentsEditor({
 }) {
   const session = useSession();
   const schema = useSchema();
-  const base = useId();
   const rows = assignmentsOf(value);
   const offered = offeredRoles(session, roles);
   const scopes = scopeOptions(session, schema);
@@ -256,7 +319,7 @@ export function RoleAssignmentsEditor({
     onChange(rows.map((current, at) => (at === index ? row : current)));
   };
   return (
-    <Fieldset legend={label}>
+    <Fieldset legend={label} hideLegend={hideLabel}>
       {rows.map((row, index) => {
         const group = groupOfScope(schema, row.scope);
         const limited = limitedPanels(session, schema, row.scope);
@@ -271,41 +334,44 @@ export function RoleAssignmentsEditor({
             ? limited === null
             : row.panels.every((handle) => panels.some((panel) => panel.handle === handle)));
         if (!canEdit) {
-          return <RoleAssignmentsSummary key={index} value={[row]} roles={roles} />;
+          return (
+            <div key={index} className={`${CARD} text-base text-body`}>
+              <RoleAssignmentsSummary value={[row]} roles={roles} />
+            </div>
+          );
         }
-        const roleId = `${base}-${String(index)}-role`;
-        const scopeId = `${base}-${String(index)}-scope`;
+        const name = offered.find((role) => role.handle === row.role)?.label ?? row.role;
         return (
-          <div key={index} className="flex flex-wrap items-end gap-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor={roleId} className="text-base font-medium">
-                {t("roles.singular")}
-              </label>
-              <select
-                id={roleId}
-                className={SELECT}
-                value={row.role}
-                onChange={(event) => {
-                  replace(index, { ...row, role: event.target.value });
+          <div key={index} className={`${CARD} flex flex-col gap-4`}>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-base font-semibold text-text">{name}</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-my-1.5 -mr-2"
+                onClick={() => {
+                  onChange(rows.filter((_, at) => at !== index));
                 }}
               >
-                {offered.map((role) => (
-                  <option key={role.handle} value={role.handle}>
-                    {role.label}
-                  </option>
-                ))}
-              </select>
+                <Icon icon={X} name="x" />
+                {t("assignments.remove")}
+              </Button>
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor={scopeId} className="text-base font-medium">
-                {t("roles.col.scope")}
-              </label>
-              <select
-                id={scopeId}
-                className={SELECT}
+            <div className="flex gap-3.5 max-md:flex-col max-md:gap-4">
+              <Choice
+                label={t("roles.singular")}
+                value={row.role}
+                options={offered.map((role) => ({ value: role.handle, label: role.label }))}
+                onChange={(role) => {
+                  replace(index, { ...row, role });
+                }}
+              />
+              <Choice
+                label={t("roles.col.scope")}
                 value={scopeValue(row.scope)}
-                onChange={(event) => {
-                  const scope = scopes.find((option) => option.value === event.target.value);
+                options={scopes}
+                onChange={(chosen) => {
+                  const scope = scopes.find((option) => option.value === chosen);
                   if (scope === undefined) return;
                   replace(index, {
                     ...row,
@@ -313,13 +379,7 @@ export function RoleAssignmentsEditor({
                     panels: limitedPanels(session, schema, scope.scope) ?? "all",
                   });
                 }}
-              >
-                {scopes.map((scope) => (
-                  <option key={scope.value} value={scope.value}>
-                    {scope.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <Fieldset legend={t("widget.roles.panels")}>
               <Checkbox
@@ -331,9 +391,9 @@ export function RoleAssignmentsEditor({
               >
                 {t("users.allPanels")}
               </Checkbox>
-              {row.panels === "all"
-                ? null
-                : panels.map((panel) => {
+              {row.panels === "all" ? null : (
+                <div className="flex flex-wrap gap-x-5 gap-y-3 border-t border-border-default pt-3.5 max-md:gap-y-4">
+                  {panels.map((panel) => {
                     const chosen = row.panels !== "all" && row.panels.includes(panel.handle);
                     return (
                       <Checkbox
@@ -353,27 +413,19 @@ export function RoleAssignmentsEditor({
                       </Checkbox>
                     );
                   })}
+                </div>
+              )}
             </Fieldset>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                onChange(rows.filter((_, at) => at !== index));
-              }}
-            >
-              {t("assignments.remove")}
-            </Button>
           </div>
         );
       })}
-      <div>
+      <div className={rows.length === 0 ? undefined : "mt-1"}>
         <Button
-          type="button"
-          variant="secondary"
           onClick={() => {
             onChange([...rows, emptyRow(session, schema, roles)]);
           }}
         >
+          <Icon icon={Plus} name="plus" />
           {t("widget.roles.add")}
         </Button>
       </div>
@@ -381,3 +433,6 @@ export function RoleAssignmentsEditor({
     </Fieldset>
   );
 }
+
+/** One assignment: a card, 20 px inside its outline. */
+const CARD = "border border-border-raised bg-surface-subtle p-5 max-md:p-4";

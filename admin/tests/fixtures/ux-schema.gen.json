@@ -604,7 +604,7 @@
             "shared": true,
             "tab": "content",
             "type": "date-time",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": null,
@@ -628,7 +628,7 @@
             "shared": true,
             "tab": "content",
             "type": "relation",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": "standard",
@@ -667,7 +667,7 @@
             "shared": false,
             "tab": "content",
             "type": "select",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": [],
@@ -712,7 +712,7 @@
             "shared": false,
             "tab": "content",
             "type": "multi-select",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": false,
@@ -751,7 +751,7 @@
             "shared": false,
             "tab": "content",
             "type": "number",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": null,
@@ -768,7 +768,7 @@
             "shared": false,
             "tab": "content",
             "type": "email",
-            "width": "full"
+            "width": "half"
           },
           {
             "default": null,
@@ -917,7 +917,7 @@
           }
         ],
         "handle": "article",
-        "icon": null,
+        "icon": "file-text",
         "label": {
           "en": "Article",
           "nl": "Artikel"
@@ -992,7 +992,7 @@
           }
         ],
         "handle": "category",
-        "icon": null,
+        "icon": "tags",
         "label": {
           "en": "Category",
           "nl": "Categorie"
@@ -1603,6 +1603,7 @@
                 "exclude": [],
                 "from": null,
                 "handle": "main-menu",
+                "icon": "list-tree",
                 "kind": "single",
                 "label": {
                   "en": "Main menu",
@@ -1617,6 +1618,7 @@
                 "exclude": [],
                 "from": null,
                 "handle": "settings",
+                "icon": "sliders-horizontal",
                 "kind": "single",
                 "label": {
                   "en": "Settings",
@@ -1678,6 +1680,7 @@
                 "exclude": [],
                 "from": null,
                 "handle": "settings",
+                "icon": "sliders-horizontal",
                 "kind": "single",
                 "label": {
                   "en": "Settings",
@@ -1771,6 +1774,7 @@
           "exclude": [],
           "from": null,
           "handle": "main-menu",
+          "icon": "list-tree",
           "kind": "single",
           "label": {
             "en": "Main menu",
@@ -1785,6 +1789,7 @@
           "exclude": [],
           "from": null,
           "handle": "settings",
+          "icon": "sliders-horizontal",
           "kind": "single",
           "label": {
             "en": "Settings",
@@ -1880,6 +1885,7 @@
           "exclude": [],
           "from": null,
           "handle": "settings",
+          "icon": "sliders-horizontal",
           "kind": "single",
           "label": {
             "en": "Settings",

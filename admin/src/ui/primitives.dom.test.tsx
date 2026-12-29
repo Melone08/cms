@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, expect, test } from "vitest";
 import { setMessages } from "../i18n";
@@ -83,7 +83,8 @@ test.each(["Probe menu", "Probe popover"])("the %s of a dialog opens above it", 
       </Dialog>
     </>,
   );
-  await userEvent.setup().click(screen.getByRole("button", { name }));
+  // A slide-over opens a frame after it mounts.
+  await userEvent.setup().click(await screen.findByRole("button", { name }));
   const first = await screen.findByText("First");
   await waitFor(() => {
     const { left, top, width, height } = first.getBoundingClientRect();
@@ -205,5 +206,10 @@ test("toasts render in the Notifications region: a success as a status, an error
   expect((await screen.findByRole("status")).textContent).toContain("Probe saved");
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Probe failed");
+  // Each can be dismissed.
+  await userEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   expect(screen.getByRole("button", { name: "Dismiss" })).toBeDefined();
 });

@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useState } from "react";
 import { useControlProps, useFieldValue, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
@@ -18,6 +19,7 @@ export function NumberField(props: FieldProps) {
   // What the user typed, while it is being typed; else the value's own text.
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? display(value);
+  const { min, max } = props.field.options;
   const nullable = props.field.options["nullable"] === true;
   return (
     <input
@@ -25,6 +27,11 @@ export function NumberField(props: FieldProps) {
       type="number"
       inputMode="decimal"
       value={text}
+      placeholder={
+        typeof min === "number" && typeof max === "number"
+          ? `${String(min)}–${String(max)}`
+          : undefined
+      }
       onChange={(event) => {
         const input = event.target;
         setDraft(input.value);
@@ -36,7 +43,7 @@ export function NumberField(props: FieldProps) {
         setDraft(null);
         control.onBlur(event);
       }}
-      className={`${INPUT} max-w-40`}
+      className={clsx(INPUT, props.field.width !== "half" && "max-w-40")}
     />
   );
 }

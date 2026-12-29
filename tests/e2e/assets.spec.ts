@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import type { Locator, Page, Request } from "./fixture.ts";
-import { clearFaults, expect, ids, loginAs, setFault, test } from "./fixture.ts";
+import { clearFaults, expect, ids, loginAs, setFault, showAltOf, test } from "./fixture.ts";
 
 const FIXTURE_ASSETS = new URL("../../crates/oxleaf/tests/fixtures/ux/assets/", import.meta.url);
 
@@ -100,18 +100,18 @@ function watchPuts(page: Page): Request[] {
   return puts;
 }
 
-test("AC-ASSET-01 the library shows its folders, the range and the five assets", async ({
+test("AC-ASSET-01 the library shows its folders, the number of files and the five assets", async ({
   page,
 }) => {
   await loginAs(page, "ada");
   await openLibrary(page);
 
   const items = tree(page).getByRole("treeitem");
-  await expect(items).toHaveCount(4);
-  for (const name of ["All assets", "images", "documents", "archive"]) {
+  await expect(items).toHaveCount(5);
+  for (const name of ["All assets", "images", "team", "documents", "archive"]) {
     await expect(tree(page).getByRole("treeitem", { name, exact: true })).toBeVisible();
   }
-  await expect(page.getByText("1–5 of 5", { exact: true })).toBeVisible();
+  await expect(page.getByText("5 files", { exact: true })).toBeVisible();
   await expect(grid(page).getByRole("listitem")).toHaveCount(5);
 });
 
@@ -135,7 +135,6 @@ test("AC-ASSET-03 a subfolder opens with its query, breadcrumbs and only its ass
   await loginAs(page, "ada");
   await openLibrary(page);
 
-  await tree(page).getByRole("treeitem", { name: "images", exact: true }).press("ArrowRight");
   await tree(page).getByRole("treeitem", { name: "team", exact: true }).click();
 
   await expect(page).toHaveURL(/folder=images%2Fteam/);
@@ -195,6 +194,7 @@ test("AC-ASSET-07 the list view is a table of the assets with their facts", asyn
 
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText([
+    "",
     "Preview",
     "Filename",
     "Folder",
@@ -203,6 +203,7 @@ test("AC-ASSET-07 the list view is a table of the assets with their facts", asyn
     "Dimensions",
     "Alt text (English)",
     "Uploaded",
+    "Actions",
   ]);
   const hero = table
     .getByRole("row")
@@ -213,16 +214,18 @@ test("AC-ASSET-07 the list view is a table of the assets with their facts", asyn
 
 test("AC-ASSET-08 two files upload with progress, one PUT each with the whole file, and appear", async ({
   page,
+  request,
 }) => {
   await loginAs(page, "ada");
   await openLibrary(page, "?folder=images");
+  await setFault(request, { target: "asset.put", delayMs: 500 });
   const puts = watchPuts(page);
   const files = [pngFile("a.png", 4, 3), pngFile("b.png", 6, 5)];
 
   await upload(page, files);
 
   await expect(uploads(page).getByRole("progressbar", { name: "a.png" })).toBeVisible();
-  await expect(uploads(page).getByText("Uploads: 2 of 2 done")).toBeVisible();
+  await expect(uploads(page).getByText("2 of 2 done")).toBeVisible();
   await expect(uploads(page).getByText("Done", { exact: true })).toHaveCount(2);
   expect(puts).toHaveLength(2);
   // Chromium reports no body for a request that sends a file, but the length it sent.
@@ -282,11 +285,11 @@ test("AC-ASSET-11 a name taken in the folder is stored with a suffix", async ({ 
     },
   ]);
 
-  await expect(uploads(page)).toContainText("Renamed to hero-mountains-1.jpg");
+  await expect(uploads(page)).toContainText("Added to images as hero-mountains-1.jpg");
   await expect(card(page, "hero-mountains-1.jpg")).toBeVisible();
 });
 
-test("AC-ASSET-12 dragging files over the library shows the drop target of the folder", async ({
+test("AC-ASSET-12 dragged files go to the folder shown, or to the one they are dropped on", async ({
   page,
 }) => {
   await loginAs(page, "ada");
@@ -302,7 +305,20 @@ test("AC-ASSET-12 dragging files over the library shows the drop target of the f
 
   const dropzone = page.getByTestId("asset-dropzone");
   await expect(dropzone).toBeVisible();
-  await expect(dropzone).toHaveText("Drop files to upload to images");
+  await expect(dropzone).toContainText("Drop files to upload to images");
+
+  // These events have no `relatedTarget`, as in older versions of Safari: the veil stays.
+  const archive = tree(page).getByText("archive", { exact: true });
+  await archive.dispatchEvent("dragenter", { dataTransfer });
+  await grid(page).dispatchEvent("dragleave", { dataTransfer });
+  await expect(dropzone).toBeVisible();
+  await archive.dispatchEvent("dragover", { dataTransfer });
+  await expect(dropzone).toContainText("Drop files to upload to archive");
+  await archive.dispatchEvent("dragleave", { dataTransfer });
+  await expect(dropzone).toBeHidden();
+  await archive.dispatchEvent("drop", { dataTransfer });
+  await expect(dropzone).toBeHidden();
+  await expect(uploads(page).getByRole("listitem")).toHaveCount(1);
 });
 
 test("AC-ASSET-13 New folder creates and opens an empty folder, and refuses a bad name", async ({
@@ -314,23 +330,23 @@ test("AC-ASSET-13 New folder creates and opens an empty folder, and refuses a ba
   await page.getByRole("button", { name: "New folder" }).click();
   let dialog = page.getByRole("dialog", { name: "New folder" });
   await dialog.getByRole("textbox", { name: "Folder name" }).fill("press");
-  await dialog.getByRole("button", { name: "Create" }).click();
+  await dialog.getByRole("button", { name: "Create folder" }).click();
 
   await expect(page).toHaveURL(/folder=press/);
   await expect(tree(page).getByRole("treeitem", { name: "press", exact: true })).toBeVisible();
-  await expect(page.getByText("This folder is empty.", { exact: true })).toBeVisible();
+  await expect(page.getByText("This folder is empty", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "New folder" }).click();
   dialog = page.getByRole("dialog", { name: "New folder" });
   await dialog.getByRole("textbox", { name: "Folder name" }).fill("bad/name");
-  await dialog.getByRole("button", { name: "Create" }).click();
+  await dialog.getByRole("button", { name: "Create folder" }).click();
   await expect(
     dialog.getByText("Use letters, digits, hyphens and underscores only."),
   ).toBeVisible();
   await expect(page).toHaveURL(/folder=press$/);
 });
 
-test("AC-ASSET-14 Delete folder is unavailable for a folder with assets and removes an empty one", async ({
+test("AC-ASSET-14 Delete folder is unavailable for a folder with assets and asks before an empty one", async ({
   page,
 }) => {
   await loginAs(page, "ada");
@@ -348,10 +364,16 @@ test("AC-ASSET-14 Delete folder is unavailable for a folder with assets and remo
   const remove = page.getByRole("menuitem", { name: "Delete folder" });
   await expect(remove).not.toHaveAttribute("aria-disabled", "true");
   await remove.click();
+  await page
+    .getByRole("alertdialog", { name: "Delete folder archive?" })
+    .getByRole("button", { name: "Delete folder" })
+    .click();
   await expect(tree(page).getByRole("treeitem", { name: "archive", exact: true })).toHaveCount(0);
 });
 
-test("AC-ASSET-15 Move to folder moves the selected asset and says so", async ({ page }) => {
+test("AC-ASSET-15 Move to folder moves the selected asset, and Undo moves it back", async ({
+  page,
+}) => {
   await loginAs(page, "ada");
   await openLibrary(page);
 
@@ -360,7 +382,7 @@ test("AC-ASSET-15 Move to folder moves the selected asset and says so", async ({
     .getByRole("toolbar", { name: "Bulk actions" })
     .getByRole("button", { name: "Move to folder…" })
     .click();
-  const dialog = page.getByRole("dialog", { name: "Move to folder" });
+  const dialog = page.getByRole("dialog", { name: "Move 1 item to a folder" });
   await dialog.getByRole("combobox", { name: "Folder" }).fill("archive");
   await page.getByRole("option", { name: "archive", exact: true }).click();
   await dialog.getByRole("button", { name: "Move", exact: true }).click();
@@ -369,6 +391,10 @@ test("AC-ASSET-15 Move to folder moves the selected asset and says so", async ({
   await tree(page).getByRole("treeitem", { name: "archive", exact: true }).click();
   await expect(page).toHaveURL(/folder=archive/);
   await expect(cardNames(page)).toHaveText(["office.png"]);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page, "Undone.")).toBeVisible();
+  await expect(page.getByText("This folder is empty", { exact: true })).toBeVisible();
 });
 
 test("AC-ASSET-16 a user without assets.upload gets no Upload or New folder", async ({ page }) => {
@@ -428,8 +454,59 @@ test("AC-ASSET-19 Upload works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await (await chooser).setFiles([pngFile("a.png")]);
 
-  await expect(uploads(page).getByText("Uploads: 1 of 1 done")).toBeVisible();
+  await expect(uploads(page).getByText("1 of 1 done")).toBeVisible();
   await expect(card(page, "a.png")).toBeVisible();
+});
+
+test("AC-ASSET-20 the library sorts by size", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openLibrary(page);
+
+  await page.getByRole("button", { name: "Sort by: Newest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Largest first" }).click();
+
+  await expect(page).toHaveURL(/sort=-size/);
+  await expect(cardNames(page)).toHaveText([
+    "office.png",
+    "hero-mountains.jpg",
+    "price-list.pdf",
+    "ada.jpg",
+    "unused-banner.webp",
+  ]);
+});
+
+test("AC-ASSET-21 Save and next goes through the images without alt text", async ({ page }) => {
+  await loginAs(page, "ada");
+  await openLibrary(page, "?missing_alt=demo-nl");
+  await expect(cardNames(page)).toHaveText(["ada.jpg", "office.png"]);
+
+  await page.getByRole("button", { name: "Actions for ada.jpg" }).click();
+  await page.getByRole("menuitem", { name: "Edit alt text" }).click();
+  const slideOver = page.getByRole("dialog", { name: "Edit alt text" });
+  const dutch = slideOver.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" });
+  await dutch.fill("Portret van Ada");
+  await slideOver.getByRole("button", { name: "Save and next" }).click();
+
+  await expect(slideOver).toContainText("office.png");
+  await dutch.fill("Kantoor");
+  await expect(slideOver.getByRole("button", { name: "Save and next" })).toHaveCount(0);
+  await slideOver.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(slideOver).toBeHidden();
+  await expect(page.getByText("No assets match these filters.", { exact: true })).toBeVisible();
+
+  // Opened again, it starts from what was saved.
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  for (const text of ["Portret van Ada", "Ada aan het werk"]) {
+    await page.getByRole("button", { name: "Actions for ada.jpg" }).click();
+    await page.getByRole("menuitem", { name: "Edit alt text" }).click();
+    await showAltOf(slideOver, /^Nederlands/);
+    await expect(dutch).toHaveValue(text);
+    await dutch.fill("Ada aan het werk");
+    await slideOver
+      .getByRole("button", { name: text === "Ada aan het werk" ? "Cancel" : "Save", exact: true })
+      .click();
+    await expect(slideOver).toBeHidden();
+  }
 });
 
 test("AC-AST-77 a local-disk asset URL answers with the stored type and the framework's headers", async ({

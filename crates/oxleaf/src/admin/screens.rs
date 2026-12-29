@@ -120,7 +120,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     screen(
         "assets",
         "/assets",
-        &["folder", "view", "q", "type", "missing_alt", "page"],
+        &["folder", "view", "q", "type", "missing_alt", "sort", "page"],
         &["assets"],
         false,
         Some("assets.load"),

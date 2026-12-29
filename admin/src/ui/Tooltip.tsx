@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 export function Tooltip({ text, trigger }: { text: string; trigger: ReactElement }) {
   return (
     <Base.Root>
-      <Base.Trigger render={trigger} />
+      <Base.Trigger delay={250} render={trigger} />
       <Base.Portal>
         <Base.Positioner sideOffset={6} className="z-50">
           <Base.Popup className="rounded-sm bg-text px-2 py-1 text-xs text-inverse">

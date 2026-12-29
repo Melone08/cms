@@ -1,45 +1,36 @@
 import { clsx } from "clsx";
 import {
-  ArrowRightLeft,
-  Bot,
+  ChevronDown,
   ChevronsUpDown,
-  FileText,
-  FolderTree,
-  Image,
-  List,
+  ExternalLink,
   PanelLeftClose,
   PanelLeftOpen,
-  ScrollText,
-  Trash2,
-  Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DataContext } from "../data/context";
-import { DescriptionContext } from "../data/resources";
-import { panelSections, useSchema, type PanelKind, type SitePlace } from "../data/schema";
+import { DescriptionContext, plain } from "../data/resources";
+import { panelSections, useSchema, type SitePlace } from "../data/schema";
 import { useSession, useSessionStore } from "../data/session";
 import { pickLabel, t, useLanguage } from "../i18n";
-import { useMediaQuery, WIDE } from "../lib/media";
+import { RAIL, useMediaQuery, WIDE } from "../lib/media";
 import { UI_STATE_DEBOUNCE_MS } from "../lib/timing";
-import { BrandLogo, BrandMark } from "../ui/BrandLogo";
+import { BrandMark } from "../ui/BrandLogo";
 import { IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { DocumentLink } from "../ui/Link";
 import { RadioMenu } from "../ui/Menu";
-import { initials } from "../ui/Avatar";
 import { hasCapability, hasSiteCapability, mayOpenTrash, viewablePanels } from "./access";
-import type { TextJson } from "../resource/types";
 import { useAdminRouter, type ScreenState } from "./adminRouter";
 import { leafPanel } from "./crumbs";
 import { useCurrentSite } from "./currentSite";
+import { panelIcon, resourceIcon, SCREEN_ICONS } from "./navIcons";
 import { canOpenShortcuts, openShortcuts } from "./overlayBridge";
 import { UserMenu } from "./UserMenu";
 
-const PANEL_ICONS: Readonly<Record<PanelKind, LucideIcon>> = {
-  tree: FolderTree,
-  list: List,
-  single: FileText,
-};
+/** The screens below "Users". */
+const USER_SCREENS = new Set(["user.invite", "user.detail", "roles", "role.detail"]);
 
 /** The screens that belong to no site: switching the site keeps them open. */
 const SITE_INDEPENDENT: ReadonlySet<string> = new Set([
@@ -119,8 +110,17 @@ export function useSwitchSite(): (handle: string) => boolean {
   };
 }
 
-/** The site switcher: the current site, and a menu of every site the user may access. */
-function SiteSwitcher({ place, collapsed }: { place: SitePlace; collapsed: boolean }) {
+/**
+ * The site switcher: the current site, and a menu of every site the user may access. `look` is the
+ * sidebar's row, the rail's tile, or the site's name in the header of a phone.
+ */
+export function SiteSwitcher({
+  place,
+  look,
+}: {
+  place: SitePlace;
+  look: "row" | "tile" | "header";
+}) {
   const schema = useSchema();
   const session = useSession();
   const switchSite = useSwitchSite();
@@ -149,38 +149,68 @@ function SiteSwitcher({ place, collapsed }: { place: SitePlace; collapsed: boole
         navigated.current = false;
         return restore;
       }}
+      sheetTitle={t("nav.sites")}
       triggerClassName={clsx(
-        "flex h-[52px] w-full items-center gap-2.5 text-left hover:bg-surface-sunken data-popup-open:bg-surface-sunken",
-        collapsed ? "justify-center" : "px-4",
+        "flex items-center text-left hover:bg-surface-sunken data-popup-open:bg-surface-sunken",
+        look === "row" && "h-full min-w-0 flex-1 gap-[11px] pr-2.5 pl-[21px]",
+        look === "tile" && "h-full w-full justify-center",
+        look === "header" && "h-11 min-w-0 gap-[7px] rounded-md px-1.5",
       )}
       trigger={
-        <>
-          {/* The initials stand for the group, which the button's name holds. */}
-          <span
-            aria-hidden="true"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm bg-text text-xs font-medium text-inverse"
-          >
-            {initials(place.group.name)}
-          </span>
-          <span className={clsx("flex min-w-0 flex-1 flex-col", collapsed && "sr-only")}>
-            {/* The space keeps the visible text "{group} {site}" inside the accessible name. */}
-            <span className="truncate text-xs text-muted">{`${place.group.name} `}</span>
-            <span className="truncate text-base font-medium text-text">{place.site.name}</span>
-          </span>
-          {collapsed ? null : (
-            <span className="text-muted">
-              <Icon icon={ChevronsUpDown} name="chevrons-up-down" />
+        look === "header" ? (
+          <>
+            <span className="shrink-0">
+              <BrandMark size={21} />
             </span>
-          )}
-        </>
+            <span className="truncate text-md font-medium text-text">{place.site.name}</span>
+            <span className="shrink-0 text-muted">
+              <Icon icon={ChevronDown} name="chevron-down" />
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="shrink-0">
+              <BrandMark size={look === "tile" ? 24 : 28} />
+            </span>
+            <span className={clsx("flex min-w-0 flex-1 flex-col", look === "tile" && "sr-only")}>
+              {/* The space keeps the visible text "{group} {site}" inside the accessible name. */}
+              <span className="truncate text-base leading-4.5 font-medium text-text">{`${place.group.name} `}</span>
+              <span className="truncate text-xs text-muted">{place.site.name}</span>
+            </span>
+            {look === "tile" ? null : (
+              <span className="-ml-[3px] shrink-0 text-muted">
+                <Icon icon={ChevronsUpDown} name="chevrons-up-down" />
+              </span>
+            )}
+          </>
+        )
       }
     />
   );
 }
 
-/** An extension's text, which the server resolved to the admin language. */
-function plain(text: TextJson): string {
-  return "text" in text ? text.text : "";
+/**
+ * Opens the current site in a new tab: the cell beside its name, as high as the row, or an icon of
+ * the rail.
+ */
+function ViewSite({ place, look }: { place: SitePlace; look: "button" | "rail" }) {
+  return (
+    <DocumentLink
+      href={place.site.url}
+      target="_blank"
+      rel="noreferrer"
+      title={t("nav.viewSite")}
+      className={clsx(
+        "flex shrink-0 items-center justify-center text-muted! hover:bg-surface-sunken hover:text-text!",
+        look === "button"
+          ? "h-full w-12 border-l border-border-default [&>svg]:size-4"
+          : "h-9 [&>svg]:size-[18px]",
+      )}
+    >
+      <Icon icon={ExternalLink} name="external-link" />
+      <span className="sr-only">{t("nav.viewSite")}</span>
+    </DocumentLink>
+  );
 }
 
 /** `aria-current="page"` for the link of the current screen. */
@@ -190,7 +220,7 @@ function isCurrent(match: boolean): "page" | undefined {
 
 /**
  * One link of the sidebar: an icon and the name, which stays the accessible name when collapsed.
- * Its left edge is the group's 1.5 px rule; the current link draws that rule in the text colour.
+ * Its left edge is the group's rule, which the current link draws in the accent colour.
  */
 function NavLink({
   to,
@@ -214,14 +244,11 @@ function NavLink({
         aria-current={current}
         title={collapsed ? children : undefined}
         className={clsx(
-          "flex h-8 items-center gap-2.5 text-base transition-colors duration-(--duration-fast)",
-          collapsed ? "mx-2 justify-center rounded-sm" : "-ml-[1.5px] border-l-[1.5px] px-3",
+          "flex h-9 items-center gap-[11px] border-l-2 pr-3 pl-[11px] text-base transition-colors duration-(--duration-fast) max-md:h-11 max-md:text-md",
+          collapsed ? "justify-center pr-[13px] [&>svg]:size-[18px]" : "-ml-px [&>svg]:size-[17px]",
           active
-            ? "border-text bg-surface font-medium text-text"
-            : "border-transparent text-muted hover:bg-surface-sunken hover:text-text",
-          collapsed &&
-            active &&
-            "relative before:absolute before:inset-y-0 before:left-0 before:w-[1.5px] before:bg-text",
+            ? "border-accent bg-surface font-semibold text-text [&>svg]:text-accent"
+            : "border-transparent text-body hover:bg-surface-sunken hover:text-text [&>svg]:text-muted",
         )}
       >
         <Icon icon={icon} name="nav" />
@@ -231,7 +258,10 @@ function NavLink({
   );
 }
 
-/** A group of links under a heading; the links share one continuous rule on their left. */
+/**
+ * A group of links under a heading; the links share one continuous rule on their left. In the rail
+ * the heading is for assistive technology only, and a rule divides the groups.
+ */
 function Group({
   heading,
   collapsed,
@@ -242,13 +272,17 @@ function Group({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <h2 className={clsx("px-4 text-xs text-muted", collapsed && "sr-only")}>{heading}</h2>
+    <div
+      className={clsx(
+        "relative flex flex-col",
+        collapsed
+          ? "not-first:border-t not-first:border-border-default not-first:pt-[11px]"
+          : "gap-1.5",
+      )}
+    >
+      <h2 className={clsx("text-xs font-medium text-muted", collapsed && "sr-only")}>{heading}</h2>
       <ul
-        className={clsx(
-          "flex flex-col",
-          collapsed ? "gap-0.5" : "mr-4 ml-4 border-l-[1.5px] border-border-default",
-        )}
+        className={clsx("flex flex-col", collapsed ? "gap-[3px]" : "border-l border-border-raised")}
       >
         {children}
       </ul>
@@ -256,29 +290,26 @@ function Group({
   );
 }
 
-/**
- * A crosshair marker: two 1 px lines, 9 px long, where the sidebar's right hairline meets a
- * horizontal hairline of the shell (admin-visual.md 4.3).
- */
-function Crosshair({ className }: { className: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-crosshair=""
-      className={clsx(
-        "pointer-events-none absolute -right-1 z-10 size-[9px] before:absolute before:top-1 before:left-0 before:h-px before:w-[9px] before:bg-border-raised after:absolute after:top-0 after:left-1 after:h-[9px] after:w-px after:bg-border-raised",
-        className,
-      )}
-    />
-  );
+export interface SidebarProps {
+  /** Below 1280 px: the navigation lies open over the screen. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The header's button that opens it on a phone, which gets the focus back. */
+  menuButton: RefObject<HTMLButtonElement | null>;
 }
 
 /**
- * The sidebar: the brand row with the collapse button, the site switcher, the panels of the current
- * site's group under their headings, the groups "Library" and "Admin" with the links the user may
- * open, the user menu at the bottom, and the shell's two crosshair markers.
+ * The main navigation: the row of the current site with the switcher and a link to the site, the
+ * panels of the current site's group
+ * under their headings, the groups "Library" and "Admin" with the links the user may open, the
+ * button that expands and collapses it, and the user menu. Only the links scroll, so the button
+ * keeps its place in every state.
+ *
+ * From 1280 px it stands open or collapsed to a rail, as the user last chose. From 768 px it is a
+ * rail, and below that it is not shown; `open` then lays it over the screen, whatever the stored
+ * choice, which it never changes. The shell makes the rest of the page inert meanwhile.
  */
-export function Sidebar() {
+export function Sidebar({ open, onOpenChange, menuButton }: SidebarProps) {
   const session = useSession();
   const store = useSessionStore();
   const schema = useSchema();
@@ -286,15 +317,13 @@ export function Sidebar() {
   const language = useLanguage();
   const place = useCurrentSite();
   const screen = useAdminRouter().useScreen();
-  const { nav } = useContext(DescriptionContext);
+  const { nav, resources } = useContext(DescriptionContext);
   const [stored, setCollapsed] = useState(session?.ui_state.sidebar_collapsed ?? false);
-  // Below 1280 pixels the sidebar starts collapsed whatever the stored preference, and expanding
-  // it lays it over the content until the next screen.
   const wide = useMediaQuery(WIDE);
-  // The screen on which the overlay was opened: another screen closes it.
-  const [overlayOn, setOverlayOn] = useState<ScreenState | null>(null);
-  const overlay = !wide && overlayOn === screen;
+  const phone = !useMediaQuery(RAIL);
+  const overlay = !wide && open;
   const collapsed = wide ? stored : !overlay;
+  const closeButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -303,9 +332,38 @@ export function Sidebar() {
     [],
   );
 
+  // Escape closes the overlay wherever the focus is, but first a menu that is open in it.
+  useEffect(() => {
+    if (!overlay) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && document.querySelector('[role="menu"]') === null) {
+        onOpenChange(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [overlay, onOpenChange]);
+  // On a phone the button that opened it is in the header, so the focus moves in and back out. A
+  // screen it navigated to takes the focus after this.
+  const drawer = overlay && phone;
+  const wasDrawer = useRef(false);
+  useEffect(() => {
+    if (drawer) {
+      closeButton.current?.focus();
+    } else if (
+      wasDrawer.current &&
+      (document.activeElement === null || document.activeElement === document.body)
+    ) {
+      menuButton.current?.focus();
+    }
+    wasDrawer.current = drawer;
+  }, [drawer, menuButton]);
+
   const toggle = () => {
     if (!wide) {
-      setOverlayOn(overlay ? null : screen);
+      onOpenChange(!overlay);
       return;
     }
     const next = !collapsed;
@@ -343,9 +401,9 @@ export function Sidebar() {
         <NavLink
           key="assets"
           to="/admin/assets"
-          icon={Image}
+          icon={SCREEN_ICONS.assets}
           collapsed={collapsed}
-          current={isCurrent(name === "assets")}
+          current={isCurrent(name === "assets" || name === "asset.detail")}
         >
           {t("nav.assets")}
         </NavLink>
@@ -354,7 +412,7 @@ export function Sidebar() {
         <NavLink
           key="trash"
           to="/admin/trash"
-          icon={Trash2}
+          icon={SCREEN_ICONS.trash}
           collapsed={collapsed}
           current={isCurrent(name === "trash")}
         >
@@ -364,17 +422,22 @@ export function Sidebar() {
     ].filter((link) => link !== null);
     content = (
       <>
-        <div className="border-b border-border-default">
-          <SiteSwitcher place={place} collapsed={collapsed} />
-        </div>
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-4">
+        <div
+          className={clsx(
+            "flex flex-1 flex-col overflow-y-auto overscroll-contain",
+            collapsed
+              ? "gap-2.5 px-2.5 pt-3.5 pb-3"
+              : "gap-[21px] pt-5 pr-4 pb-3 pl-[21px] max-md:gap-2 max-md:pt-[11px]",
+          )}
+        >
+          {collapsed ? <ViewSite place={place} look="rail" /> : null}
           {sections.map((section) => (
             <Group key={section.heading} heading={section.heading} collapsed={collapsed}>
               {section.panels.map((panel) => (
                 <NavLink
                   key={panel.handle}
                   to={`/admin/sites/${site}/panels/${panel.handle}`}
-                  icon={PANEL_ICONS[panel.kind]}
+                  icon={panelIcon(schema, panel)}
                   collapsed={collapsed}
                   current={
                     currentPanel === panel.handle
@@ -395,7 +458,7 @@ export function Sidebar() {
                 <NavLink
                   key={item.resource}
                   to={`/admin${item.path}`}
-                  icon={List}
+                  icon={resourceIcon(resources.find((entry) => entry.handle === item.resource))}
                   collapsed={collapsed}
                   current={
                     shown !== item.resource
@@ -419,16 +482,18 @@ export function Sidebar() {
             {hasCapability(session, "users.manage") ? (
               <NavLink
                 to="/admin/users"
-                icon={Users}
+                icon={SCREEN_ICONS.users}
                 collapsed={collapsed}
-                current={isCurrent(name === "users")}
+                current={
+                  isCurrent(name === "users") ?? (USER_SCREENS.has(name) ? "true" : undefined)
+                }
               >
                 {t("nav.users")}
               </NavLink>
             ) : null}
             <NavLink
               to="/admin/account/tokens"
-              icon={Bot}
+              icon={SCREEN_ICONS.tokens}
               collapsed={collapsed}
               current={isCurrent(name === "account.tokens")}
             >
@@ -437,7 +502,7 @@ export function Sidebar() {
             {hasSiteCapability(session, site, "redirects.view") ? (
               <NavLink
                 to={`/admin/sites/${site}/redirects`}
-                icon={ArrowRightLeft}
+                icon={SCREEN_ICONS.redirects}
                 collapsed={collapsed}
                 current={isCurrent(name === "redirects")}
               >
@@ -447,7 +512,7 @@ export function Sidebar() {
             {hasCapability(session, "audit.view") ? (
               <NavLink
                 to="/admin/audit"
-                icon={ScrollText}
+                icon={SCREEN_ICONS.audit}
                 collapsed={collapsed}
                 current={isCurrent(name === "audit")}
               >
@@ -460,61 +525,87 @@ export function Sidebar() {
     );
   }
 
-  const collapseButton = (
-    <IconButton
-      label={collapsed ? t("nav.expand") : t("nav.collapse")}
-      aria-expanded={!collapsed}
-      onClick={toggle}
-      className="text-muted hover:text-text"
-    >
-      <Icon icon={collapsed ? PanelLeftOpen : PanelLeftClose} name="collapse" />
-    </IconButton>
-  );
-
-  const sidebar = (
-    <nav
-      aria-label={t("nav.main")}
-      onKeyDown={(event) => {
-        if (overlay && event.key === "Escape") setOverlayOn(null);
-      }}
-      className={clsx(
-        "relative z-20 flex h-screen shrink-0 flex-col border-r border-border-default bg-bg",
-        collapsed ? "w-14" : "w-60",
-        overlay ? "fixed top-0 left-0 z-30 shadow-modal" : "sticky top-0",
-      )}
-    >
-      <div
+  if (phone && !overlay) return null;
+  return (
+    // The column of the page the navigation stands in; it keeps its width under the overlay.
+    <div className={clsx("shrink-0 max-md:w-0", wide && !stored ? "w-60" : "w-16")}>
+      {overlay ? (
+        <div
+          aria-hidden="true"
+          data-backdrop=""
+          className="fixed inset-0 z-30 touch-none bg-overlay"
+          onMouseDown={(event) => {
+            // A press outside closes it and leaves the focus where it is.
+            event.preventDefault();
+          }}
+          onClick={() => {
+            onOpenChange(false);
+          }}
+        />
+      ) : null}
+      <nav
+        aria-label={t("nav.main")}
+        data-dense=""
+        // The screens' shortcuts leave their form alone while it covers them (lib/shortcuts).
+        {...(overlay ? { "data-modal": "", "data-open": "" } : {})}
         className={clsx(
-          "flex h-12 shrink-0 items-center border-b border-border-default",
-          collapsed ? "justify-center" : "justify-between pr-2 pl-4",
+          "fixed inset-y-0 left-0 z-20 flex h-dvh flex-col border-r border-border-default bg-nav",
+          collapsed ? "w-16" : "w-60 max-md:w-[min(20.25rem,calc(100vw-3rem))]",
+          overlay && "z-30! shadow-modal",
         )}
       >
-        {collapsed ? <BrandMark size={20} /> : <BrandLogo height={20} />}
-        {collapsed ? null : collapseButton}
-      </div>
-      {content}
-      {collapsed ? <div className="flex justify-center pb-2">{collapseButton}</div> : null}
-      {session === null ? null : (
-        <div className="border-t border-border-default">
-          <UserMenu
-            collapsed={collapsed}
-            onShortcuts={(opener) => {
-              if (canOpenShortcuts()) openShortcuts(opener());
-            }}
-          />
+        <div className={clsx("flex h-15 shrink-0 items-center border-b border-border-default")}>
+          {place === null ? (
+            <span className={collapsed ? "mx-auto" : "flex-1 pl-[21px]"}>
+              <BrandMark size={collapsed ? 24 : 28} />
+            </span>
+          ) : (
+            <>
+              <SiteSwitcher place={place} look={collapsed ? "tile" : "row"} />
+              {collapsed ? null : <ViewSite place={place} look="button" />}
+            </>
+          )}
+          {phone ? (
+            <IconButton
+              ref={closeButton}
+              label={t("nav.closeMenu")}
+              className="h-full! w-12! rounded-none! border-0! border-l! border-border-default!"
+              onClick={() => {
+                onOpenChange(false);
+              }}
+            >
+              <Icon icon={X} name="x" />
+            </IconButton>
+          ) : null}
         </div>
-      )}
-      <Crosshair className="top-[43px]" />
-      <Crosshair className="bottom-[60px]" />
-    </nav>
-  );
-  // The collapsed width stays in the layout while the expanded sidebar lies over the content.
-  return overlay ? (
-    <>
-      <div aria-hidden="true" className="w-14 shrink-0" />
-      {sidebar}
-    </>
-  ) : (
-    sidebar
+        {content}
+        {phone ? null : (
+          <button
+            type="button"
+            aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
+            aria-expanded={!collapsed}
+            title={collapsed ? t("nav.expand") : undefined}
+            onClick={toggle}
+            className="mt-auto flex h-13 w-full shrink-0 items-center gap-3 pl-[23px] text-base text-body hover:bg-surface-sunken hover:text-text [&>svg]:size-[18px] [&>svg]:shrink-0 [&>svg]:text-muted"
+          >
+            <Icon icon={collapsed ? PanelLeftOpen : PanelLeftClose} name="collapse" />
+            {collapsed ? null : <span className="truncate">{t("nav.collapse")}</span>}
+          </button>
+        )}
+        {session === null ? null : (
+          <div className="border-t border-border-default">
+            <UserMenu
+              collapsed={collapsed}
+              onShortcuts={(opener) => {
+                if (!canOpenShortcuts()) return;
+                const from = opener();
+                if (overlay) onOpenChange(false);
+                openShortcuts(from);
+              }}
+            />
+          </div>
+        )}
+      </nav>
+    </div>
   );
 }

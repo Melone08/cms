@@ -152,8 +152,8 @@ test(
   async ({ page }) => {
     await page.goto("/admin/login");
     await page.getByLabel("Email").fill("ada@oxleaf.test");
-    await page.getByLabel("Password").fill("wrong-password-1");
-    await page.getByLabel("Password").press("Enter");
+    await page.getByLabel("Password", { exact: true }).fill("wrong-password-1");
+    await page.getByLabel("Password", { exact: true }).press("Enter");
     await expect(page.getByRole("alert")).toContainText("The email or password is incorrect.");
 
     await scan(page, "sign in with the error alert");
@@ -171,7 +171,7 @@ test(
     await page.getByRole("button", { name: "Send reset link" }).click();
     await expect(
       page.getByText(
-        "If an account exists for eddie@oxleaf.test, we've sent a link to reset the password.",
+        "If there's an account for eddie@oxleaf.test, a reset link is on its way. The link works for 60 minutes.",
       ),
     ).toBeVisible();
     const link = (await mail(request))
@@ -246,7 +246,7 @@ test(
     await page
       .getByRole("group", { name: "Blocks", exact: true })
       .getByRole("button", { name: "Add block", exact: true })
-      .first()
+      .last()
       .click();
     const popover = page.getByRole("dialog", { name: "Add block" });
     await expect(popover.getByRole("searchbox", { name: "Filter blocks" })).toBeVisible();
@@ -381,7 +381,7 @@ test(
       .getByRole("button", { name: "Change" })
       .click();
     await page.getByRole("button", { name: "Create new category" }).click();
-    const slideOver = page.getByRole("dialog", { name: "Add category" });
+    const slideOver = page.getByRole("dialog", { name: "Create new category" });
     await expect(slideOver.getByRole("textbox", { name: "Title" })).toBeVisible();
     await scan(page, "the relation picker with its create slide-over");
   },
@@ -435,7 +435,7 @@ test(
     await scan(page, "the roles");
 
     await open(page, "/admin/roles/editor", "Editor");
-    await expect(page.getByRole("table", { name: "Leaf actions" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Leaf actions" })).toBeVisible();
     await scan(page, "the detail of the role Editor");
   },
 );
@@ -454,7 +454,8 @@ test(
     await dialog.getByRole("textbox", { name: "Name" }).fill("Translator bot");
     await dialog.getByRole("checkbox", { name: "Edit on Nederlands" }).check();
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
+    const copy = page.getByRole("dialog", { name: "Copy your token" });
+    await expect(copy.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
     await scan(page, "the show-once view");
 
     const now = "2026-12-20T12:00:00Z";
@@ -597,7 +598,7 @@ test(
     await page.goto("/admin/login");
     await page.goto(`/admin/invitation/#${FIXTURE_IVY_INVITATION_TOKEN}`);
     await expect(
-      page.getByText("This invitation has expired. Ask an administrator to send a new one."),
+      page.getByText("Ask an administrator to send you a new invitation."),
     ).toBeVisible();
     await scan(page, "the expired invitation");
   },
@@ -658,7 +659,7 @@ test(
     await page.context().clearCookies();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const expired = page.getByRole("dialog", { name: "Your session has expired" });
-    await expect(expired.getByLabel("Password")).toBeVisible();
+    await expect(expired.getByLabel("Password", { exact: true })).toBeVisible();
     await scan(page, "the Your session has expired dialog");
   },
 );
@@ -793,10 +794,7 @@ test(
     await dialog.getByRole("button", { name: "Empty trash" }).click();
     await expect(toast(page, "Trash emptied")).toBeVisible();
     await expect(
-      page
-        .getByRole("main")
-        .getByRole("paragraph")
-        .filter({ hasText: /^The trash is empty\.$/ }),
+      page.getByRole("main").getByRole("heading", { name: "The trash is empty" }),
     ).toBeVisible();
     await scan(page, "the empty trash");
 
@@ -1003,4 +1001,27 @@ test("AC-A11Y-06 About us with the preview open has the landmarks of the admin",
   await expect(page.getByRole("navigation", { name: "Breadcrumbs", exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Preview", exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Notifications", exact: true })).toHaveCount(1);
+});
+
+test("AC-A11Y-07 an empty state plays its clip once, and shows the poster with reduced motion", async ({
+  page,
+}) => {
+  const files: string[] = [];
+  page.on("request", (request) => {
+    const name = /articles-[^/]+\.(mp4|webp)$/.exec(request.url());
+    if (name !== null) files.push(name[1] ?? "");
+  });
+  await loginAs(page, "ada");
+  await page.goto("/admin/sites/brand-b-en/panels/news");
+  await expect(page.getByRole("heading", { name: "No articles yet" })).toBeVisible();
+  const clip = page.locator("[data-motion=articles]");
+  await expect(clip).toHaveCSS("width", "196px");
+  // Playwright's Chromium cannot decode H.264: there the poster takes the place of the video.
+  expect(new Set(files)).toEqual(new Set(["mp4", "webp"]));
+
+  files.length = 0;
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.locator("img[data-motion=articles]")).toHaveAttribute("alt", "");
+  expect(new Set(files)).toEqual(new Set(["webp"]));
 });

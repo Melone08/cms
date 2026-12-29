@@ -1,5 +1,5 @@
 // The rich text editor of a field: Tiptap configured from the field's profile, its toolbar and
-// the "Link" popover. Loaded as its own chunk when a form renders its first rich text field.
+// the "Link" dialog. Loaded as its own chunk when a form renders its first rich text field.
 
 import {
   EditorContent,
@@ -25,22 +25,26 @@ import {
   List,
   ListOrdered,
   Minus,
-  SquarePlay,
   Strikethrough,
-  TextQuote,
+  Quote,
   Underline,
+  Video,
   type LucideIcon,
 } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
+import { Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFormContext } from "../form/Field";
 import { embedOf, type Embed } from "../form/embed";
 import { CODE_LANGUAGE } from "../form/validation/richtext";
+import { LinkDialog } from "../form/references/LinkDialog";
 import { t, type MessageKey } from "../i18n";
+import { RAIL, useMediaQuery } from "../lib/media";
 import { Icon } from "../ui/Icon";
-import { Toolbar, ToolbarToggle } from "../ui/Toolbar";
+import type { MenuItem } from "../ui/Menu";
+import { Toolbar, ToolbarMenu, ToolbarRule, ToolbarSelect, ToolbarToggle } from "../ui/Toolbar";
 import { EmbedDialog } from "./EmbedDialog";
 import { buildExtensions, type ImageThumbnail } from "./extensions";
 import { LinkEditorContext, type LinkAnswer } from "./linkEditor";
-import { LinkPopover } from "./LinkPopover";
 import { EMPTY_DOC, isBlankDoc, linkOfMark, withLinkObjects } from "./normalize";
 import { controlsOf, type ControlName, type RichTextProfile } from "./profile";
 
@@ -92,11 +96,28 @@ const CONTROLS: Readonly<Record<ControlName, { key: MessageKey; icon: LucideIcon
     hardBreak: { key: "richtext.hardBreak", icon: CornerDownLeft, name: "corner-down-left" },
     bulletList: { key: "richtext.bulletList", icon: List, name: "list" },
     orderedList: { key: "richtext.orderedList", icon: ListOrdered, name: "list-ordered" },
-    blockquote: { key: "richtext.quote", icon: TextQuote, name: "text-quote" },
+    blockquote: { key: "richtext.quote", icon: Quote, name: "quote" },
     link: { key: "richtext.link", icon: Link, name: "link" },
     image: { key: "richtext.image", icon: Image, name: "image" },
-    embed: { key: "richtext.embed", icon: SquarePlay, name: "square-play" },
+    embed: { key: "richtext.embed", icon: Video, name: "video" },
   };
+
+type Heading = Extract<ControlName, `heading${number}`>;
+type Button = Exclude<ControlName, Heading>;
+
+/** The buttons of the toolbar, with a rule between two groups. */
+const GROUPS: readonly (readonly Button[])[] = [
+  ["bold", "italic", "underline", "strike", "code"],
+  ["link", "blockquote", "bulletList", "orderedList"],
+  ["image", "embed", "codeBlock", "horizontalRule", "hardBreak"],
+];
+
+/** What a phone shows of them; the others are in its menu. */
+const PHONE: readonly Button[] = ["bold", "italic", "link", "bulletList", "image"];
+
+function isHeading(control: ControlName): control is Heading {
+  return control.startsWith("heading");
+}
 
 function isDocument(value: unknown): value is JSONContent {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -109,6 +130,25 @@ function isOn(editor: Editor, control: ControlName): boolean | undefined {
   if (control === "hardBreak" || control === "horizontalRule" || control === "image")
     return undefined;
   return editor.isActive(control);
+}
+
+/** The style of the selected text: a heading, a paragraph, or neither (a code block). */
+function styleOf(editor: Editor): Heading | "paragraph" | null {
+  if (editor.isActive("heading")) {
+    return `heading${String(editor.getAttributes("heading")["level"])}` as Heading;
+  }
+  return editor.isActive("paragraph") ? "paragraph" : null;
+}
+
+const OTHER = "\ufffc";
+
+/** The text of the selection, or `null` when it is more than text of one paragraph. */
+function selectedText(editor: Editor): string | null {
+  const { $from, $to, from, to } = editor.state.selection;
+  if (!$from.sameParent($to) || !$from.parent.isTextblock) return null;
+  // Anything else in between, such as a line break, stands as one character that is no text.
+  const text = editor.state.doc.textBetween(from, to, null, OTHER);
+  return text.includes(OTHER) ? null : text;
 }
 
 /** Show the language only for a selection within one code block. */
@@ -131,10 +171,12 @@ function attributes(props: Wiring): Record<string, string> {
   const out: Record<string, string> = {
     id: props.id,
     role: "textbox",
+    // The box around the toolbar and the text shows the focus.
+    "data-focus": "caret",
     "aria-multiline": "true",
     "aria-labelledby": `${props.id}-label`,
     class:
-      "min-h-32 px-3 py-2 text-base text-text outline-none [&_blockquote]:border-l-2 [&_blockquote]:border-border-strong [&_blockquote]:pl-3 [&_code]:rounded-sm [&_code]:bg-surface-sunken [&_code]:px-1 [&_code]:font-mono [&_code]:text-sm [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:text-sm [&_h5]:font-semibold [&_h6]:text-xs [&_h6]:font-semibold [&_hr]:my-3 [&_hr]:border-border-default [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-1 [&_pre]:my-2 [&_pre]:rounded-md [&_pre]:bg-surface-sunken [&_pre]:p-2 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:list-disc [&_ul]:pl-6",
+      "flex min-h-32 flex-col gap-3 p-5 text-md leading-[25px] text-body outline-none aria-disabled:text-muted max-md:p-3.5 [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:text-text [&_blockquote]:border-l-2 [&_blockquote]:border-border-strong [&_blockquote]:pl-3 [&_code]:rounded-sm [&_code]:bg-surface-sunken [&_code]:px-1 [&_code]:font-mono [&_code]:text-sm [&_h1]:text-2xl [&_h2]:text-dialog [&_h3]:text-lg [&_h4]:text-md [&_h5]:text-base [&_h6]:text-sm [&_hr]:border-border-default [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:rounded-md [&_pre]:bg-surface-sunken [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:list-disc [&_ul]:pl-6",
   };
   if (props.describedBy !== undefined) out["aria-describedby"] = props.describedBy;
   if (props.invalid) out["aria-invalid"] = "true";
@@ -143,7 +185,7 @@ function attributes(props: Wiring): Record<string, string> {
   return out;
 }
 
-/** The editor, its toolbar and its link popover. */
+/** The editor, its toolbar and its dialogs. */
 export default function RichTextEditor(props: RichTextEditorProps) {
   const { profile, markOrder, schemes, imageThumbnail } = props;
   const extensions = useMemo(
@@ -284,18 +326,31 @@ export default function RichTextEditor(props: RichTextEditorProps) {
   );
 
   const controls = useMemo(() => controlsOf(profile), [profile]);
-  const { pressed, language } = useEditorState({
+  const headings = useMemo(() => controls.filter(isHeading), [controls]);
+  const groups = useMemo(
+    () =>
+      GROUPS.map((group) => group.filter((control) => controls.includes(control))).filter(
+        (group) => group.length > 0,
+      ),
+    [controls],
+  );
+  const wide = useMediaQuery(RAIL);
+  const { on, style, language } = useEditorState({
     editor,
     selector: ({ editor: state }) => ({
-      pressed: controls.map((control) => isOn(state, control)),
+      on: Object.fromEntries(controls.map((control) => [control, isOn(state, control)])),
+      style: styleOf(state),
       language: codeLanguage(state),
     }),
   });
 
+  const { form } = useFormContext();
   const override = useContext(LinkEditorContext);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [linkCurrent, setLinkCurrent] = useState<Record<string, unknown> | null>(null);
-  const [linkButton, setLinkButton] = useState<HTMLButtonElement | null>(null);
+  // The "Link" dialog: the selection's link, or `null` for a new one, and the text it is about.
+  const [linkDialog, setLinkDialog] = useState<{
+    current: Record<string, unknown> | null;
+    text: string | null;
+  } | null>(null);
 
   // The "Video" dialog: the selected video, or `null` for a new one.
   const [embedDialog, setEmbedDialog] = useState<{ current: Embed | null } | null>(null);
@@ -307,15 +362,47 @@ export default function RichTextEditor(props: RichTextEditorProps) {
     else editor.commands.updateAttributes("embed", embed);
   };
 
+  /** What a link without a text of its own is called: the title of its page, or its address. */
+  const nameOfLink = (link: Record<string, unknown>): string => {
+    const { leaves, assets } = form.refs;
+    const target = link["leaf"] ?? link["asset"] ?? link["url"] ?? link["email"] ?? link["phone"];
+    if (typeof target !== "string") return "";
+    const name = leaves.get(target)?.title ?? assets.get(target)?.filename;
+    return typeof name === "string" && name !== "" ? name : target;
+  };
+
   const answer = (reply: LinkAnswer) => {
-    setLinkOpen(false);
-    if (reply.action === "apply") {
-      editor.chain().focus().extendMarkRange("link").setMark("link", reply.link).run();
-    } else if (reply.action === "remove") {
-      editor.chain().focus().extendMarkRange("link").unsetMark("link").run();
-    } else {
+    const before = linkDialog?.text ?? null;
+    setLinkDialog(null);
+    if (reply.action === "cancel") {
       editor.commands.focus();
+      return;
     }
+    const chain = editor.chain().focus().extendMarkRange("link");
+    if (reply.action === "remove") {
+      chain.unsetMark("link").run();
+      return;
+    }
+    // Another text takes the place of the selected one and keeps its formatting; nothing selected
+    // and no text typed inserts the name of what the link leads to.
+    const typed = (reply.text ?? "").trim() === "" ? null : (reply.text ?? null);
+    const text =
+      before === null ? null : (typed ?? (before === "" ? nameOfLink(reply.link) : null));
+    if (text !== null && text !== "" && text !== before) {
+      const { from } = editor.state.selection;
+      const range = { from, to: from + text.length };
+      chain
+        .command(({ tr }) => {
+          tr.insertText(text, tr.selection.from, tr.selection.to);
+          return true;
+        })
+        .setTextSelection(range)
+        .setMark("link", reply.link)
+        .setTextSelection(range.to)
+        .run();
+      return;
+    }
+    chain.setMark("link", reply.link).run();
   };
 
   const press = (control: ControlName) => {
@@ -368,8 +455,9 @@ export default function RichTextEditor(props: RichTextEditorProps) {
           void override(link).then(answer);
           break;
         }
-        setLinkCurrent(link);
-        setLinkOpen(true);
+        // The dialog is about the whole link, wherever in it the caret stands.
+        if (link !== null) editor.commands.extendMarkRange("link");
+        setLinkDialog({ current: link, text: selectedText(editor) });
         break;
       }
       case "image": {
@@ -392,29 +480,104 @@ export default function RichTextEditor(props: RichTextEditorProps) {
     }
   };
 
+  const styles = [
+    { value: "paragraph" as const, label: t("richtext.paragraph") },
+    ...headings.map((heading) => ({ value: heading, label: t(CONTROLS[heading].key) })),
+  ];
+  const setStyle = (next: Heading | "paragraph") => {
+    if (next === "paragraph") editor.chain().focus().setParagraph().run();
+    else {
+      const level = Number(next.at(-1)) as 1 | 2 | 3 | 4 | 5 | 6;
+      editor.chain().focus().setHeading({ level }).run();
+    }
+  };
+  const toggle = (control: Button) => (
+    <ToolbarToggle
+      key={control}
+      label={t(CONTROLS[control].key)}
+      pressed={on[control]}
+      disabled={props.disabled}
+      onPress={() => {
+        press(control);
+      }}
+    >
+      <Icon icon={CONTROLS[control].icon} name={CONTROLS[control].name} />
+    </ToolbarToggle>
+  );
+
+  // Where the phone's menu leaves the focus: in the text, or with the dialog that an item opened.
+  const toDialog = useRef(false);
+  const flat = groups.flat();
+  const more: MenuItem[] = [
+    ...(headings.length === 0
+      ? []
+      : styles.map((option) => ({
+          label: option.label,
+          checked: style === option.value,
+          onSelect: () => {
+            toDialog.current = false;
+            setStyle(option.value);
+          },
+        }))),
+    ...flat
+      .filter((control) => !PHONE.includes(control))
+      .map((control, index) => ({
+        label: t(CONTROLS[control].key),
+        icon: CONTROLS[control].icon,
+        ...(on[control] === undefined ? {} : { checked: on[control] }),
+        startsGroup: index === 0 && headings.length > 0,
+        onSelect: () => {
+          toDialog.current = control === "embed";
+          press(control);
+        },
+      })),
+  ];
+
   return (
-    <div className="flex flex-col rounded-md border border-border-strong bg-surface">
+    <div
+      className={clsx(
+        "flex flex-col rounded-md border has-[[role=textbox]:focus-visible]:border-focus has-[[role=textbox]:focus-visible]:shadow-[0_0_0_4px_var(--color-accent-subtle)]",
+        props.disabled ? "bg-surface-sunken" : "bg-surface",
+        props.invalid ? "border-danger" : "border-border-strong",
+      )}
+    >
       <Toolbar label={t("richtext.toolbar", { label: props.label })} disabled={props.disabled}>
-        {controls.map((control, index) => {
-          const look = CONTROLS[control];
-          return (
-            <ToolbarToggle
-              key={control}
-              {...(control === "link" ? { ref: setLinkButton } : {})}
-              label={t(look.key)}
-              pressed={pressed[index]}
-              disabled={props.disabled}
-              onPress={() => {
-                press(control);
-              }}
-            >
-              <Icon icon={look.icon} name={look.name} />
-            </ToolbarToggle>
-          );
-        })}
+        {wide ? (
+          <>
+            {headings.length === 0 ? null : (
+              <ToolbarSelect
+                label={t("richtext.style")}
+                value={style}
+                text={
+                  styles.find((option) => option.value === style)?.label ?? t("richtext.codeBlock")
+                }
+                options={styles}
+                onValueChange={setStyle}
+                finalFocus={() => editor.view.dom}
+              />
+            )}
+            {groups.map((group, index) => (
+              <Fragment key={group.join()}>
+                {index === 0 && headings.length === 0 ? null : <ToolbarRule />}
+                {group.map(toggle)}
+              </Fragment>
+            ))}
+          </>
+        ) : (
+          <>
+            {PHONE.filter((control) => flat.includes(control)).map(toggle)}
+            {more.length === 0 ? null : (
+              <ToolbarMenu
+                label={t("richtext.more")}
+                items={more}
+                finalFocus={() => (toDialog.current ? false : editor.view.dom)}
+              />
+            )}
+          </>
+        )}
       </Toolbar>
       {language !== null && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border-default px-2 py-1 text-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border-default bg-surface-subtle px-3 py-1.5 text-sm">
           <label htmlFor={`${props.id}-language`}>{t("richtext.language")}</label>
           <input
             type="text"
@@ -426,7 +589,7 @@ export default function RichTextEditor(props: RichTextEditorProps) {
             autoCapitalize="none"
             maxLength={32}
             placeholder={t("richtext.plainText")}
-            className="h-7 w-36 rounded-sm border border-border-strong bg-surface px-2 font-mono"
+            className="field h-8 w-36 rounded-md border border-border-strong bg-surface px-2 font-mono max-md:h-control max-md:text-field"
             onChange={(event) => {
               const next = event.target.value.toLowerCase();
               if (next === "" || CODE_LANGUAGE.test(next)) {
@@ -447,14 +610,14 @@ export default function RichTextEditor(props: RichTextEditorProps) {
         </div>
       )}
       <EditorContent editor={editor} />
-      <LinkPopover
+      <LinkDialog
         id={`${props.id}-link`}
-        open={linkOpen}
-        anchor={linkButton}
-        current={linkCurrent}
+        open={linkDialog !== null}
+        current={linkDialog?.current ?? null}
+        text={linkDialog?.text ?? null}
         linkTypes={profile.link_types}
-        schemes={schemes}
         onAnswer={answer}
+        finalFocus={() => editor.view.dom}
       />
       {controls.includes("embed") ? (
         <EmbedDialog

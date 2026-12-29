@@ -80,6 +80,7 @@ export function useUnsavedGuard(
       }}
       title={t("guard.title")}
       description={t("guard.text", { title })}
+      closeButton
       initialFocus={stayRef}
     >
       <Button

@@ -67,7 +67,9 @@ test("AC-CREATE-04 a new leaf is disabled on the group's other sites", async ({ 
   await page.getByRole("menuitemradio", { name: "Nederlands · nl" }).click();
 
   await expect(page).toHaveURL(/\/admin\/sites\/demo-nl\/leaves\//);
-  await expect(page.getByText("This item isn't enabled on Nederlands.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Draft idea is disabled on Nederlands" }),
+  ).toBeVisible();
   await expect(statusBadge(page, "Disabled")).toBeVisible();
 });
 
@@ -94,6 +96,10 @@ test("AC-CREATE-06 a type the parent does not allow cannot be created there", as
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "This item can't be created here",
+  );
+  await expect(page.getByRole("link", { name: "Back to the panel" })).toHaveAttribute(
+    "href",
+    "/admin/sites/demo-en",
   );
 });
 
@@ -182,4 +188,28 @@ test("AC-AFORM-48 a publish refused after the create opens the new article with 
   ).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Launch");
   await expect(page.getByRole("status").filter({ hasText: "Published on English" })).toHaveCount(0);
+});
+
+test("AC-CREATE-10 on a tablet the slug is edited in the Details panel", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1080 });
+  await loginAs(page, "ada");
+  await openNewArticle(page);
+  await page.getByRole("textbox", { name: "Title" }).fill("Hello Oxleaf");
+  await expect(page.getByText("/news/hello-oxleaf", { exact: true }).first()).toBeVisible();
+  const slug = page.getByRole("textbox", { name: "Slug" });
+  await expect(slug).toBeHidden();
+
+  const edit = page.getByRole("button", { name: "Edit slug" });
+  await edit.click();
+  await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
+  await expect(slug).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: /^Slug: Another item at this level/ }).click();
+  await expect(slug).toBeFocused();
+  await expect(slug).toHaveAccessibleDescription(
+    "Another item at this level already uses this URL.",
+  );
 });

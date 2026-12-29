@@ -1,5 +1,12 @@
 import { AlertDialog as Base } from "@base-ui/react/alert-dialog";
+import { clsx } from "clsx";
 import type { ReactNode, RefObject } from "react";
+import { X } from "lucide-react";
+import { t } from "../i18n";
+import { buttonClass } from "./Button";
+import { DIALOG_CLOSE, DIALOG_SHEET } from "./Dialog";
+import { DialogActions } from "./DialogActions";
+import { Icon } from "./Icon";
 
 /**
  * A dialog that asks to confirm or cancel; `children` holds its buttons, `body` what it explains
@@ -13,16 +20,19 @@ export function AlertDialog({
   body,
   initialFocus,
   finalFocus,
+  closeButton = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   body?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   /** Where focus goes when the dialog closes; the element focused before it opened by default. */
   finalFocus?: () => HTMLElement | null;
+  /** A button "Close" beside the title, for a dialog without a button of that name. */
+  closeButton?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -41,14 +51,30 @@ export function AlertDialog({
           data-modal=""
           {...(initialFocus === undefined ? {} : { initialFocus })}
           {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() ?? true })}
-          className="fixed top-[45%] left-1/2 z-40 max-h-[85vh] w-full max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border-default bg-surface-raised p-6 text-text shadow-modal"
-        >
-          <Base.Title className="text-lg font-semibold">{title}</Base.Title>
-          {description === undefined ? null : (
-            <Base.Description className="mt-2 text-base text-muted">{description}</Base.Description>
+          className={clsx(
+            "fixed top-[45%] left-1/2 z-40 max-h-[85vh] w-full max-w-120 -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-border-default bg-surface-raised p-6 text-text shadow-modal",
+            DIALOG_SHEET,
           )}
-          {body === undefined ? null : <div className="mt-3">{body}</div>}
-          <div className="mt-6 flex flex-wrap justify-end gap-2">{children}</div>
+        >
+          <Base.Title
+            className={
+              closeButton ? "pr-12 text-dialog font-semibold" : "text-dialog font-semibold"
+            }
+          >
+            {title}
+          </Base.Title>
+          {closeButton ? (
+            <Base.Close aria-label={t("common.close")} className={DIALOG_CLOSE}>
+              <Icon icon={X} name="x" />
+            </Base.Close>
+          ) : null}
+          {description === undefined ? null : (
+            <Base.Description className="mt-2 text-base text-body">{description}</Base.Description>
+          )}
+          {body === undefined ? null : <div className="mt-4">{body}</div>}
+          <div className="mt-4">
+            <DialogActions>{children}</DialogActions>
+          </div>
         </Base.Popup>
       </Base.Portal>
     </Base.Root>
@@ -64,10 +90,7 @@ export function AlertDialogClose({
   onClick?: () => void;
 }) {
   return (
-    <Base.Close
-      onClick={onClick}
-      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-base text-text"
-    >
+    <Base.Close onClick={onClick} className={buttonClass("secondary")}>
       {children}
     </Base.Close>
   );

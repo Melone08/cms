@@ -17,9 +17,19 @@ import { embedLink, embedOf } from "./embed";
 import type { RefStore } from "./refs";
 import type { Fields, StoredBlock, StoredItem } from "./types";
 
+/** One chosen file, tag or related item of a value that is a set of them. */
+export interface DiffItem {
+  /** Tells whether the other side has it too. */
+  key: string;
+  text: string;
+  /** Only for a file: its kind and thumbnail. */
+  file?: { kind: string | null; thumbnail: string | null };
+}
+
 export type FieldDiff =
   | { kind: "text"; label: string; parts: { op: "equal" | "del" | "ins"; text: string }[] }
   | { kind: "value"; label: string; from: string; to: string }
+  | { kind: "items"; label: string; from: DiffItem[]; to: DiffItem[] }
   | {
       kind: "blocks";
       label: string;
@@ -150,14 +160,8 @@ function formatted(
       return field.options["precision"] === "date" ? formatDate(value) : formatDateTime(value);
     case "select":
       return optionLabel(field, value, language);
-    case "multi-select":
-      return Array.isArray(value)
-        ? value.map((entry) => optionLabel(field, entry, language)).join(", ")
-        : "";
     case "relation":
-      return (Array.isArray(value) ? value : [value]).map((id) => leafTitle(id, refs)).join(", ");
-    case "asset":
-      return (Array.isArray(value) ? value : [value]).map((id) => assetName(id, refs)).join(", ");
+      return leafTitle(value, refs);
     case "link": {
       if (!isObject(value)) return "";
       const target = linkTarget(value, refs);
@@ -175,6 +179,27 @@ function formatted(
     default:
       return typeof value === "string" ? value : JSON.stringify(value);
   }
+}
+
+/** The files, tags or related items of a value, in their order. */
+function chosen(
+  field: FieldDescription,
+  value: unknown,
+  refs: RefStore,
+  language: Language,
+): DiffItem[] {
+  if (value === null || value === undefined) return [];
+  return (Array.isArray(value) ? (value as unknown[]) : [value]).map((entry) => {
+    const key = typeof entry === "string" ? entry : "";
+    if (field.type === "multi-select") return { key, text: optionLabel(field, entry, language) };
+    if (field.type === "relation") return { key, text: leafTitle(entry, refs) };
+    const summary = refs.assets.get(key);
+    return {
+      key,
+      text: assetName(entry, refs),
+      file: { kind: summary?.kind ?? null, thumbnail: summary?.thumbnail_url ?? null },
+    };
+  });
 }
 
 /**
@@ -313,6 +338,18 @@ function diffOf(
       };
     }
     default:
+      if (
+        field.type === "asset" ||
+        field.type === "multi-select" ||
+        (field.type === "relation" && (Array.isArray(from) || Array.isArray(to)))
+      ) {
+        return {
+          kind: "items",
+          label,
+          from: chosen(field, from, refs, language),
+          to: chosen(field, to, refs, language),
+        };
+      }
       return {
         kind: "value",
         label,

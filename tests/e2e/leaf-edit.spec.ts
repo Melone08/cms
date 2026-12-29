@@ -35,7 +35,7 @@ test("AC-EDIT-01 the edit screen shows the leaf's title, status, tabs and detail
   await expect(tabs.getByRole("tab")).toHaveText(["Content", "SEO"]);
   await expect(tabs.getByRole("tab", { name: "Content" })).toHaveAttribute("aria-selected", "true");
   const details = page.getByRole("complementary", { name: "Details" });
-  await expect(details.getByText("Live since 21 Nov 2026, 09:30")).toBeVisible();
+  await expect(details.getByText(/^Live since 21 Nov( 2026)?, 09:30$/)).toBeVisible();
   await expect(details.getByText("History (3)")).toBeVisible();
 });
 
@@ -215,6 +215,9 @@ test("AC-EDIT-12 publishing a changed slug creates a redirect and says so", asyn
   const response = await request.get("/services", { maxRedirects: 0 });
   expect(response.status()).toBe(301);
   expect(new URL(response.headers()["location"] ?? "", "http://x").pathname).toBe("/what-we-do");
+
+  await page.getByRole("button", { name: "View redirects" }).click();
+  await expect(page).toHaveURL(/\/admin\/sites\/demo-en\/redirects\?origin=automatic$/);
 });
 
 test("AC-EDIT-15 an editor's More actions offer History and Copy from site only", async ({

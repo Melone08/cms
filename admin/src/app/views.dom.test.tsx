@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { beforeAll, expect, test, vi } from "vitest";
 import { setMessages } from "../i18n";
 import english from "../i18n/locales/en.json";
+import { createRouterStub } from "../../tests/stubs/router";
+import { RouterContext } from "./adminRouter";
 import { LazyView, ViewLoaderContext } from "./Shell";
 import { createViewLoader } from "./views";
 
@@ -27,24 +29,21 @@ test("AC-ABUILD-20 a chunk that fails to load reloads the page once, then shows 
     now: () => now,
   });
 
-  const first = render(
-    <ViewLoaderContext.Provider value={load}>
-      <LazyView view="test.view" props={{}} />
-    </ViewLoaderContext.Provider>,
+  const view = (
+    <RouterContext.Provider value={createRouterStub().router}>
+      <ViewLoaderContext.Provider value={load}>
+        <LazyView view="test.view" props={{}} />
+      </ViewLoaderContext.Provider>
+    </RouterContext.Provider>
   );
+  const first = render(view);
   await vi.waitFor(() => {
     expect(location.reload).toHaveBeenCalledTimes(1);
   });
   first.unmount();
 
   now += 4000;
-  render(
-    <ViewLoaderContext.Provider value={load}>
-      <LazyView view="test.view" props={{}} />
-    </ViewLoaderContext.Provider>,
-  );
-  expect(
-    await screen.findByText("Something went wrong. Reload the page to continue."),
-  ).toBeTruthy();
+  render(view);
+  expect(await screen.findByRole("heading", { name: "Something went wrong" })).toBeTruthy();
   expect(location.reload).toHaveBeenCalledTimes(1);
 });

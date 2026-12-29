@@ -88,6 +88,19 @@ export function textOf(
   return formatText(text.text, args);
 }
 
+/** Whether a text names values and none of them is there, so that it says nothing. */
+export function saysNothing(text: TextJson, scope: TextScope): boolean {
+  const args = Object.values(text.args ?? {});
+  return args.length > 0 && args.every((arg) => argValue(arg, scope) === "");
+}
+
+/** The second line of a core text, such as what to do about an error: the key with `.hint`. */
+export function hintOf(text: TextJson): string | null {
+  if (!("key" in text)) return null;
+  const key = `${text.key}.hint`;
+  return hasKey(key) ? t(key) : null;
+}
+
 /** The text of a label source for a value; an unknown key shows the key itself. */
 export function labelText(
   source: string,
@@ -123,33 +136,39 @@ export function labelText(
   }
 }
 
-/** The texts of an actor: what it shows, and whether it is an agent token. */
+const plain = (text: string) => ({ text, agent: false, name: text, owner: null });
+
+/**
+ * The texts of an actor: what it shows, whether it is an agent token, and then the token's own name
+ * and its owner's.
+ */
 export function actorText(
   actor: unknown,
   description: ResourceDescription,
-): { text: string; agent: boolean } {
-  if (typeof actor !== "object" || actor === null) return { text: "", agent: false };
+): { text: string; agent: boolean; name: string; owner: string | null } {
+  if (typeof actor !== "object" || actor === null) return plain("");
   const value = actor as Record<string, unknown>;
   const name = typeof value["name"] === "string" ? value["name"] : "";
   switch (value["kind"]) {
-    case "token":
+    case "token": {
+      const token = typeof value["token_name"] === "string" ? value["token_name"] : "";
       return {
-        text: t("actor.token", {
-          token: typeof value["token_name"] === "string" ? value["token_name"] : "",
-          owner: name,
-        }),
+        text: t("actor.token", { token, owner: name }),
         agent: true,
+        name: token,
+        owner: name === "" ? null : name,
       };
+    }
     case "system":
-      return { text: t("actor.system"), agent: false };
+      return plain(t("actor.system"));
     case "extension": {
       const namespace = typeof value["namespace"] === "string" ? value["namespace"] : "";
       const extension = description.extensions.find((entry) => entry.namespace === namespace);
       const label = extension === undefined ? namespace : textOf(extension.label);
-      return { text: t("audit.actor.extension", { label }), agent: false };
+      return plain(t("audit.actor.extension", { label }));
     }
     default:
-      return { text: name, agent: false };
+      return plain(name);
   }
 }
 

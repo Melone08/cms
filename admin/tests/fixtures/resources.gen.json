@@ -168,8 +168,10 @@
               "confirm": {
                 "key": "users.deactivate.confirm"
               },
-              "danger": false,
-              "text": null,
+              "danger": true,
+              "text": {
+                "key": "users.deactivate.text"
+              },
               "title": {
                 "args": {
                   "name": {
@@ -228,7 +230,9 @@
                 "key": "users.reactivate.confirm"
               },
               "danger": false,
-              "text": null,
+              "text": {
+                "key": "users.reactivate.text"
+              },
               "title": {
                 "args": {
                   "name": {
@@ -268,6 +272,38 @@
                 "deactivated"
               ]
             },
+            "widget": null
+          },
+          {
+            "action": null,
+            "by": null,
+            "confirm": null,
+            "disabled_when": null,
+            "errors": {},
+            "form": null,
+            "input": {},
+            "kind": "link",
+            "label": {
+              "key": "users.activity"
+            },
+            "needs": [
+              "capability:audit.view"
+            ],
+            "result": null,
+            "success": {
+              "then": "reload",
+              "toast": null
+            },
+            "to": {
+              "query": {
+                "actor": {
+                  "record": "id"
+                }
+              },
+              "resource": "audit"
+            },
+            "user_only": false,
+            "visible_when": null,
             "widget": null
           }
         ],
@@ -424,7 +460,7 @@
                       "header": {
                         "key": "tokens.col.created"
                       },
-                      "kind": "datetime",
+                      "kind": "date",
                       "link": null,
                       "member": "created_at",
                       "null_text": null,
@@ -484,7 +520,7 @@
                           "text": {
                             "key": "tokens.expired"
                           },
-                          "tone": "danger",
+                          "tone": "neutral",
                           "when": {
                             "eq": [
                               {
@@ -500,7 +536,7 @@
                       "header": {
                         "key": "tokens.expires"
                       },
-                      "kind": "datetime",
+                      "kind": "date",
                       "link": null,
                       "member": "expires_at",
                       "null_text": null,
@@ -514,7 +550,7 @@
                     }
                   ],
                   "empty": {
-                    "key": "tokens.empty"
+                    "key": "users.noTokens"
                   },
                   "filtered_empty": null,
                   "filters": [],
@@ -583,6 +619,7 @@
       },
       "fault": "users.load",
       "handle": "users",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.users"
@@ -709,31 +746,6 @@
             "errors": {},
             "form": null,
             "input": {},
-            "kind": "create",
-            "label": {
-              "key": "users.invite"
-            },
-            "needs": [
-              "capability:users.manage"
-            ],
-            "result": null,
-            "success": {
-              "then": "reload",
-              "toast": null
-            },
-            "to": null,
-            "user_only": true,
-            "visible_when": null,
-            "widget": null
-          },
-          {
-            "action": null,
-            "by": null,
-            "confirm": null,
-            "disabled_when": null,
-            "errors": {},
-            "form": null,
-            "input": {},
             "kind": "link",
             "label": {
               "key": "nav.roles"
@@ -749,6 +761,31 @@
               "resource": "roles"
             },
             "user_only": false,
+            "visible_when": null,
+            "widget": null
+          },
+          {
+            "action": null,
+            "by": null,
+            "confirm": null,
+            "disabled_when": null,
+            "errors": {},
+            "form": null,
+            "input": {},
+            "kind": "create",
+            "label": {
+              "key": "users.invite"
+            },
+            "needs": [
+              "capability:users.manage"
+            ],
+            "result": null,
+            "success": {
+              "then": "reload",
+              "toast": null
+            },
+            "to": null,
+            "user_only": true,
             "visible_when": null,
             "widget": null
           }
@@ -854,7 +891,7 @@
           {
             "columns": [
               {
-                "avatar": false,
+                "avatar": true,
                 "badges": [],
                 "dots": {},
                 "fallback": null,
@@ -877,21 +914,21 @@
                 "avatar": false,
                 "badges": [],
                 "dots": {},
-                "fallback": "{scope.site_group}",
+                "fallback": null,
                 "header": {
                   "key": "roles.col.scope"
                 },
-                "kind": "template",
+                "kind": "widget",
                 "link": null,
-                "member": null,
+                "member": "scope",
                 "null_text": null,
                 "secondary": null,
                 "site_member": null,
                 "sort": null,
                 "source": null,
-                "template": "{scope.site}",
+                "template": null,
                 "tones": {},
-                "widget": null
+                "widget": "role_assignments"
               }
             ],
             "heading": {
@@ -905,6 +942,7 @@
       },
       "fault": null,
       "handle": "roles",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.roles"
@@ -1015,6 +1053,7 @@
       "detail": null,
       "fault": "tokens.load",
       "handle": "tokens",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.tokens"
@@ -1083,7 +1122,7 @@
             "header": {
               "key": "tokens.col.created"
             },
-            "kind": "datetime",
+            "kind": "date",
             "link": null,
             "member": "created_at",
             "null_text": null,
@@ -1143,7 +1182,7 @@
                 "text": {
                   "key": "tokens.expired"
                 },
-                "tone": "danger",
+                "tone": "neutral",
                 "when": {
                   "eq": [
                     {
@@ -1159,7 +1198,7 @@
             "header": {
               "key": "tokens.expires"
             },
-            "kind": "datetime",
+            "kind": "date",
             "link": null,
             "member": "expires_at",
             "null_text": null,
@@ -1435,6 +1474,7 @@
       "detail": null,
       "fault": "audit.load",
       "handle": "audit",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.audit"
@@ -1876,6 +1916,7 @@
       "detail": null,
       "fault": "redirects.load",
       "handle": "redirects",
+      "icon": null,
       "index": {
         "caption": {
           "key": "nav.redirects"
@@ -1903,7 +1944,22 @@
           },
           {
             "avatar": false,
-            "badges": [],
+            "badges": [
+              {
+                "text": {
+                  "key": "redirects.inTrash"
+                },
+                "tone": "warning",
+                "when": {
+                  "eq": [
+                    {
+                      "row": "leaf.in_trash"
+                    },
+                    true
+                  ]
+                }
+              }
+            ],
             "dots": {},
             "fallback": "{to.url}",
             "header": {
@@ -1913,11 +1969,19 @@
             "link": null,
             "member": null,
             "null_text": null,
-            "secondary": null,
+            "secondary": {
+              "template": "{leaf.path}",
+              "text": null,
+              "when": {
+                "not_null": {
+                  "row": "leaf.path"
+                }
+              }
+            },
             "site_member": null,
             "sort": null,
             "source": null,
-            "template": "{leaf.title} ({leaf.path})",
+            "template": "{leaf.title}",
             "tones": {},
             "widget": null
           },
@@ -1969,7 +2033,7 @@
             "header": {
               "key": "redirects.col.created"
             },
-            "kind": "datetime",
+            "kind": "date",
             "link": null,
             "member": "created_at",
             "null_text": null,
@@ -2191,7 +2255,17 @@
                 "key": "redirects.deleteAction"
               },
               "danger": true,
-              "text": null,
+              "text": {
+                "args": {
+                  "page": {
+                    "row": "leaf.title"
+                  },
+                  "url": {
+                    "row": "to.url"
+                  }
+                },
+                "key": "redirects.delete.text"
+              },
               "title": {
                 "args": {
                   "path": {
@@ -2265,6 +2339,7 @@
       "detail": null,
       "fault": "trash.load",
       "handle": "trash",
+      "icon": null,
       "index": {
         "caption": {
           "key": "trash.caption"
@@ -2556,13 +2631,13 @@
               "conflict:slug_taken": {
                 "args": {
                   "item": {
-                    "data": "error.details.item"
+                    "row": "label"
                   },
                   "path": {
-                    "data": "error.details.path"
+                    "data": "error.clash.path"
                   },
                   "site": {
-                    "data": "error.details.site"
+                    "data": "error.clash.site"
                   }
                 },
                 "key": "trash.restoreConflict"

@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { t } from "../../i18n";
 import { useControlProps, useFieldValue, useInCell, useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
@@ -37,6 +38,8 @@ export function DateTimeField(props: FieldProps) {
   const { value, setValue } = useFieldValue(props);
   const control = useControlProps(props);
   const inCell = useInCell();
+  // An empty date still shows its pattern, which is no value.
+  const empty = inCell && typeof value !== "string" && "not-focus:text-muted";
   const dateOnly = props.field.options["precision"] === "date";
   if (dateOnly) {
     return (
@@ -47,7 +50,7 @@ export function DateTimeField(props: FieldProps) {
         onChange={(event) => {
           setValue(event.target.value === "" ? null : event.target.value);
         }}
-        className={`${INPUT} max-w-48`}
+        className={clsx(INPUT, props.field.width !== "half" && "max-w-48", empty)}
       />
     );
   }
@@ -65,7 +68,7 @@ export function DateTimeField(props: FieldProps) {
         onChange={(event) => {
           setValue(fromLocalInput(event.target.value));
         }}
-        className={`${INPUT} max-w-60`}
+        className={clsx(INPUT, props.field.width !== "half" && "max-w-60", empty)}
       />
       {inCell ? null : (
         <p id={zoneId} className="text-sm text-muted">

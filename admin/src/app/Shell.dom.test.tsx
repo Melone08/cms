@@ -64,10 +64,8 @@ test("AC-ABUILD-26 a screen that throws shows error.crash in main while the navi
   mount(stub, { "test.broken": Broken });
 
   const main = await screen.findByRole("main");
-  expect(
-    await screen.findByText("Something went wrong. Reload the page to continue."),
-  ).toBeTruthy();
-  expect(main.textContent).toContain("Something went wrong. Reload the page to continue.");
+  expect(await screen.findByRole("heading", { name: "Something went wrong" })).toBeTruthy();
+  expect(main.textContent).toContain("Reload the page to continue.");
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
 
   throwing = false;
@@ -76,7 +74,7 @@ test("AC-ABUILD-26 a screen that throws shows error.crash in main while the navi
     return Promise.resolve();
   });
   expect(await screen.findByText("screen content")).toBeTruthy();
-  expect(screen.queryByText("Something went wrong. Reload the page to continue.")).toBeNull();
+  expect(screen.queryByText("Something went wrong")).toBeNull();
 });
 
 test("AC-ADATA-40 the next screen's skeleton shows only after 300 ms of a pending navigation", async () => {

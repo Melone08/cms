@@ -877,6 +877,7 @@ async fn render(
     };
     let boot = json!({
         "admin_version": state.admin_version,
+        "app_name": crate::site::app_name(),
         "language": language,
         "theme": theme,
         "poll_interval_ms": state.poll_interval_ms,

@@ -1,4 +1,6 @@
+import { TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
+import { Notice } from "../../ui/Notice";
 import { useRenderProbe } from "../Field";
 import type { FieldProps } from "../registry";
 
@@ -7,8 +9,10 @@ export function UnsupportedField(props: FieldProps) {
   const { id } = props;
   useRenderProbe(props.name, "UnsupportedField");
   return (
-    <p id={id} data-unsupported="true" className="text-base text-muted">
-      {t("field.unsupported")}
-    </p>
+    <div id={id} tabIndex={-1} data-unsupported="true">
+      <Notice tone="warning" icon={TriangleAlert}>
+        {t("field.unsupported")}
+      </Notice>
+    </div>
   );
 }

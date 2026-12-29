@@ -1,13 +1,23 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { checkPair, fragmentToken, PasswordPair, problemOn, type PairErrors } from "../app/auth";
+import { appName } from "../app/appName";
+import {
+  checkPair,
+  fragmentToken,
+  LinkNotChecked,
+  PasswordPair,
+  problemOn,
+  type PairErrors,
+} from "../app/auth";
 import { signInTarget } from "../app/redirect";
 import { useAdminRouter } from "../app/adminRouter";
 import { useDocumentTitle } from "../app/title";
 import { useData } from "../data/context";
 import { AdminError } from "../data/errors";
 import { t } from "../i18n";
-import { AuthCard } from "../ui/AuthCard";
-import { Button } from "../ui/Button";
+import { AUTH_BUTTON, AuthCard } from "../ui/AuthCard";
+import { Banner } from "../ui/Banner";
+import { Button, buttonClass } from "../ui/Button";
+import { Link } from "../ui/Link";
 
 const NO_ERRORS: PairErrors = { password: null, confirm: null };
 
@@ -20,19 +30,24 @@ type State =
 /**
  * The view `auth.invitation`: set a password with the token of the URL fragment and sign in. An
  * expired and an unknown invitation read the same. Only an answered check says the invitation is
- * unusable: a check that fails shows `error.actionFailed` with "Try again"
+ * unusable: a check that fails says so, with "Try again"
  * (admin-architecture.md 11.1).
  */
 export default function View() {
   const data = useData();
   const router = useAdminRouter();
   const screen = router.useScreen();
-  const title = t("auth.invite.title");
-  useDocumentTitle(title);
   const [token] = useState(() => fragmentToken());
   const [state, setState] = useState<State>(
     token === null ? { kind: "expired" } : { kind: "checking" },
   );
+  const title =
+    state.kind === "expired"
+      ? t("auth.invite.expiredTitle")
+      : state.kind === "unchecked"
+        ? t("auth.link.uncheckedTitle")
+        : t("auth.invite.title", { app: appName() });
+  useDocumentTitle(title);
   const [values, setValues] = useState({ password: "", confirm: "" });
   const [errors, setErrors] = useState<PairErrors>(NO_ERRORS);
   const [failed, setFailed] = useState(false);
@@ -84,33 +99,35 @@ export default function View() {
     }
   };
 
+  if (state.kind === "expired") {
+    return (
+      <AuthCard title={title} text={t("auth.invite.expired")} textRole="alert">
+        <Link to="/admin/login" plain className={buttonClass("primary", AUTH_BUTTON)}>
+          {t("auth.forgot.back")}
+        </Link>
+      </AuthCard>
+    );
+  }
+  if (state.kind === "unchecked") {
+    return (
+      <LinkNotChecked
+        onRetry={() => {
+          setState({ kind: "checking" });
+        }}
+      />
+    );
+  }
   return (
-    <AuthCard title={title}>
-      {state.kind === "expired" ? (
-        <p role="alert" className="text-base text-danger">
-          {t("auth.invite.expired")}
-        </p>
-      ) : state.kind === "unchecked" ? (
-        <div className="flex flex-col items-start gap-4">
-          <p role="alert" className="text-base text-danger">
-            {t("error.actionFailed")}
-          </p>
-          <Button
-            onClick={() => {
-              setState({ kind: "checking" });
-            }}
-          >
-            {t("common.tryAgain")}
-          </Button>
-        </div>
-      ) : state.kind === "pending" ? (
-        <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
-          <p className="text-base text-text">{t("auth.invite.text", { email: state.email })}</p>
-          {failed ? (
-            <p role="alert" className="text-base text-danger">
-              {t("error.actionFailed")}
-            </p>
-          ) : null}
+    <AuthCard
+      title={title}
+      {...(state.kind === "pending" ? { text: t("auth.invite.text", { email: state.email }) } : {})}
+    >
+      {state.kind === "pending" ? (
+        <form
+          className="flex flex-col gap-5 max-md:gap-4.5"
+          onSubmit={(event) => void submit(event)}
+        >
+          {failed ? <Banner tone="danger" title={t("error.actionFailed")} /> : null}
           <PasswordPair
             autoFocus
             labels={{ password: t("auth.reset.newPassword"), confirm: t("auth.reset.confirm") }}
@@ -119,7 +136,7 @@ export default function View() {
               setValues({ password, confirm });
             }}
           />
-          <Button type="submit" variant="primary" busy={busy}>
+          <Button type="submit" variant="primary" busy={busy} className={AUTH_BUTTON}>
             {t("auth.invite.submit")}
           </Button>
         </form>

@@ -48,6 +48,7 @@ export function SelectField(props: FieldProps) {
       onValueChange={setValue}
       onBlur={control.onBlur}
       disabled={control.disabled}
+      wide={props.field.width === "half"}
     />
   );
 }

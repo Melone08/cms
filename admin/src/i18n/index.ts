@@ -96,15 +96,20 @@ const INLINE_ARGS: Readonly<Partial<Record<string, readonly string[]>>> = {
   "list.add": ["type"],
   "leaf.create.title": ["type"],
   "list.empty": ["plural"],
+  "list.emptyText": ["type"],
   "list.filteredEmpty": ["plural"],
   "list.filterAll": ["plural"],
   "relation.choose": ["label"],
   "relation.add": ["label"],
   "relation.createNew": ["type"],
+  "relation.createDraft": ["type"],
+  "relation.searchIn": ["plural"],
+  "field.select": ["label"],
   "blocks.addType": ["label"],
   "blocks.min": ["plural"],
   "resource.conflict.title": ["type"],
   "resource.slot.count": ["singular", "plural"],
+  "resource.slot.separate": ["plural"],
 };
 
 /**

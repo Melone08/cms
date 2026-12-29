@@ -132,6 +132,12 @@ function renderDetail(
   };
 }
 
+/** "Delete asset", from the menu of the bar. */
+async function chooseDelete(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Actions for hero-mountains.jpg" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete asset" }));
+}
+
 const documentReads = (data: ReturnType<typeof createDataStub>) =>
   data.calls.filter((call) => call.name === "leaf_get").length;
 
@@ -141,14 +147,17 @@ test("the asset detail lists its usages at once with their block labels and read
     leaf_get: () => new Promise(() => {}),
   });
 
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Used in 3 places" }));
   expect(
     await screen.findByRole("link", { name: "Page 2 · English · Blocks › Image › Image" }),
   ).toBeTruthy();
   expect(screen.getByRole("link", { name: "Hello Oxleaf · English · Hero image" })).toBeTruthy();
   expect(documentReads(data)).toBe(0);
 
+  await user.click(screen.getByRole("button", { name: "Close" }));
   reload(usagesOn(2));
-  await userEvent.setup().click(screen.getByRole("button", { name: "Delete asset" }));
+  await chooseDelete(user);
   const dialog = await screen.findByRole("alertdialog", {
     name: "hero-mountains.jpg can't be deleted",
   });
@@ -167,7 +176,7 @@ test("a delete refused because the asset came into use lists the usages read aft
   );
   const user = userEvent.setup();
 
-  await user.click(screen.getByRole("button", { name: "Delete asset" }));
+  await chooseDelete(user);
   await user.click(
     within(
       await screen.findByRole("alertdialog", { name: "Move hero-mountains.jpg to the trash?" }),
@@ -177,7 +186,7 @@ test("a delete refused because the asset came into use lists the usages read aft
     name: "hero-mountains.jpg can't be deleted",
   });
 
-  expect(within(dialog).getByText("It's used in 2 places. Remove it there first.")).toBeTruthy();
+  expect(within(dialog).getByText("Remove it from these 2 places first.")).toBeTruthy();
   await within(dialog).findByRole("link", { name: "Page 1 · English · Blocks › Image › Image" });
   expect(within(dialog).getAllByRole("link")).toHaveLength(2);
   expect(documentReads(data)).toBe(0);
@@ -186,7 +195,9 @@ test("a delete refused because the asset came into use lists the usages read aft
 test("AC-ADATA-56 Used in and the can't-be-deleted dialog of the asset detail link to the first 20 usages and count the rest", async () => {
   renderDetail(usagesOn(20));
 
-  const heading = screen.getByRole("heading", { level: 2, name: "Used in (21)" });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Used in 21 places" }));
+  const heading = await screen.findByRole("heading", { level: 2, name: "Used in 21" });
   const list = heading.nextElementSibling;
   expect(list?.tagName).toBe("UL");
   const links = within(list as HTMLElement).getAllByRole("link");
@@ -198,12 +209,13 @@ test("AC-ADATA-56 Used in and the can't-be-deleted dialog of the asset detail li
   );
   expect(list?.nextElementSibling?.textContent).toBe("and 1 more");
   expect(screen.queryByRole("link", { name: "Hello Oxleaf · English · Hero image" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Close" }));
 
-  await userEvent.setup().click(screen.getByRole("button", { name: "Delete asset" }));
+  await chooseDelete(user);
   const dialog = await screen.findByRole("alertdialog", {
     name: "hero-mountains.jpg can't be deleted",
   });
-  expect(within(dialog).getByText("It's used in 21 places. Remove it there first.")).toBeTruthy();
+  expect(within(dialog).getByText("Remove it from these 21 places first.")).toBeTruthy();
   expect(
     within(dialog)
       .getAllByRole("link")

@@ -58,6 +58,11 @@ function createDialog(page: Page): Locator {
   return page.getByRole("dialog", { name: "Create token" });
 }
 
+/** The dialog after "Create": the secret, shown once. */
+function copyDialog(page: Page): Locator {
+  return page.getByRole("dialog", { name: "Copy your token" });
+}
+
 async function openCreate(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Create token" }).click();
   const dialog = createDialog(page);
@@ -80,11 +85,12 @@ async function createToken(
     await page.getByRole("option", { name: expires, exact: true }).click();
   }
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  const secret = dialog.getByRole("textbox", { name: "Token" });
+  const copy = copyDialog(page);
+  const secret = copy.getByRole("textbox", { name: "Token" });
   await expect(secret).toHaveValue(/^oxl_/);
   const value = await secret.inputValue();
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(dialog).toHaveCount(0);
+  await copy.getByRole("button", { name: "Done" }).click();
+  await expect(copy).toHaveCount(0);
   return value;
 }
 
@@ -112,17 +118,16 @@ async function historyItems(page: Page, url: string, title: string): Promise<Loc
 test("AC-TOKEN-01 the token list shows the token's scopes, last use and expiry", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(FIXTURE_NOW);
   await loginAs(page, "paula");
   await openTokens(page);
 
   await expect(bodyRows(page)).toHaveCount(1);
   const row = tokenRow(page, "Content agent");
   await expect(row).toHaveCount(1);
-  await expect(await cellOf(page, row, "Scopes")).toHaveText(
-    "English: View, Edit · Nederlands: View, Edit",
-  );
-  await expect(await cellOf(page, row, "Last used")).toHaveText("27 Nov 2026, 08:15");
-  await expect(await cellOf(page, row, "Expires")).toHaveText("26 Dec 2026, 13:00");
+  await expect(await cellOf(page, row, "Scopes")).toHaveText("English, NederlandsView, Edit");
+  await expect(await cellOf(page, row, "Last used")).toHaveText("27 Nov, 08:15");
+  await expect(await cellOf(page, row, "Expires")).toHaveText("26 Dec 2026");
 });
 
 test("AC-TOKEN-02 the scope table offers only what the user's roles include", async ({ page }) => {
@@ -159,17 +164,19 @@ test("AC-TOKEN-03 a new token is shown once and listed with its scopes and expir
   await expect(dialog.getByRole("checkbox", { name: "View on Nederlands" })).toBeChecked();
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
 
-  await expect(dialog.getByText("Copy this token now. You won't see it again.")).toBeVisible();
-  const secret = dialog.getByRole("textbox", { name: "Token" });
+  const copy = copyDialog(page);
+  await expect(copy.getByText("Copy this token now.")).toBeVisible();
+  await expect(copy.getByRole("button", { name: "Copy token" })).toBeFocused();
+  const secret = copy.getByRole("textbox", { name: "Token" });
   await expect(secret).toHaveValue(/^oxl_/);
   await expect(secret).toHaveAttribute("readonly", "");
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(dialog).toHaveCount(0);
+  await copy.getByRole("button", { name: "Done" }).click();
+  await expect(copy).toHaveCount(0);
 
   const row = tokenRow(page, "Translator bot");
-  await expect(await cellOf(page, row, "Scopes")).toHaveText("Nederlands: View, Edit");
+  await expect(await cellOf(page, row, "Scopes")).toHaveText("NederlandsView, Edit");
   await expect(await cellOf(page, row, "Last used")).toHaveText("Never");
-  await expect(await cellOf(page, row, "Expires")).toHaveText("31 Dec 2026, 13:00");
+  await expect(await cellOf(page, row, "Expires")).toHaveText("31 Dec 2026");
 });
 
 test("AC-TOKEN-04 a token writes only where its scopes allow and is named in History", async ({
@@ -227,11 +234,11 @@ test("AC-TOKEN-06 a revoked token disappears and stops working", async ({ page, 
 
   await page.getByRole("button", { name: "Revoke Content agent" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Revoke Content agent?" });
-  await expect(dialog).toContainText("Agents using this token stop working immediately.");
+  await expect(dialog).toContainText("Agents using this token will stop working immediately.");
   await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
 
   await expect(tokenRow(page, "Content agent")).toHaveCount(0);
-  await expect(page.getByText("You have no agent tokens yet.")).toBeVisible();
+  await expect(page.getByText("No agent tokens yet")).toBeVisible();
   const answer = await agent(FIXTURE_AGENT_TOKEN, baseURL ?? "").call("leaf_get", {
     leaf: ids["leaf.helloOxleaf"],
     site: "demo-en",
@@ -304,7 +311,7 @@ test("AC-TOKEN-10 a user without tokens sees the empty state", async ({ page }) 
   await loginAs(page, "eddie");
   await openTokens(page);
 
-  await expect(page.getByText("You have no agent tokens yet.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No agent tokens yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create token" })).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });
@@ -334,8 +341,7 @@ test("AC-TOKEN-11 a token is created with the keyboard alone", async ({ page }) 
   }
   await expect(create).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByRole("textbox", { name: "Token" })).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
+  await expect(copyDialog(page).getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
 });
 
 test("AC-TOKEN-12 every token expires, after 30 days unless chosen otherwise", async ({ page }) => {
@@ -366,11 +372,11 @@ test("AC-TOKEN-12 every token expires, after 30 days unless chosen otherwise", a
   await expires.click();
   await page.getByRole("option", { name: "In 365 days", exact: true }).click();
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog.getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(copyDialog(page).getByRole("textbox", { name: "Token" })).toHaveValue(/^oxl_/);
+  await copyDialog(page).getByRole("button", { name: "Done" }).click();
 
   await expect(await cellOf(page, tokenRow(page, "Yearly bot"), "Expires")).toHaveText(
-    "1 Dec 2027, 13:00",
+    "1 Dec 2027",
   );
 });
 

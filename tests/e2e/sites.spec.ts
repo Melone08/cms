@@ -48,7 +48,7 @@ test("AC-SITE-01 the Sites card lists the group's sites with status, link and sw
   await expect(sites(page).getByRole("listitem")).toHaveCount(2);
   const english = row(page, "English · en");
   await expect(english).toContainText("Published");
-  await expect(english).toContainText("Current");
+  await expect(english).toContainText("Current site");
   const dutch = row(page, "Nederlands · nl");
   await expect(dutch).toContainText("Changed");
   await expect(dutch.getByRole("link", { name: "Open Nederlands version" })).toBeVisible();
@@ -73,7 +73,7 @@ test("AC-SITE-03 a leaf not enabled on the site shows the disabled state", async
   await openEditor(page, leafUrl("leaf.team", "demo-nl"), "Team");
 
   await expect(badge(page, "Disabled")).toBeVisible();
-  await expect(page.getByText("This item isn't enabled on Nederlands.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Team is disabled on Nederlands" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Enable on Nederlands" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open English version" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveCount(0);
@@ -148,9 +148,7 @@ test("AC-SITE-08 copying only empty fields when everything is filled copies noth
   await copyFromSite(page, "Meer acties", "Kopiëren van site…");
   const dialog = page.getByRole("dialog", { name: "Content kopiëren van een andere site" });
   await expect(dialog.getByRole("combobox", { name: "Bronsite" })).toHaveText(/English/);
-  await expect(
-    dialog.getByRole("radio", { name: "Alleen velden die hier leeg zijn" }),
-  ).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Alleen lege velden" })).toBeChecked();
   await dialog.getByRole("button", { name: "Kopiëren", exact: true }).click();
 
   await expect(
@@ -232,9 +230,7 @@ test("AC-SITE-11 copying all translatable fields replaces the content here only"
 
   await copyFromSite(page);
   const dialog = page.getByRole("dialog", { name: "Copy content from another site" });
-  await dialog
-    .getByRole("radio", { name: "All translatable fields (replaces content here)" })
-    .check();
+  await dialog.getByRole("radio", { name: "All translatable fields" }).check();
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(
     dialog.getByText(/^Copied \d+ fields? and added \d+ blocks? from English\./),
@@ -288,9 +284,7 @@ test("AC-SITE-13 a failed copy says nothing changed and offers Try again", async
 
   await copyFromSite(page);
   const dialog = page.getByRole("dialog", { name: "Copy content from another site" });
-  await dialog
-    .getByRole("radio", { name: "All translatable fields (replaces content here)" })
-    .check();
+  await dialog.getByRole("radio", { name: "All translatable fields" }).check();
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
 
   await expect(dialog.getByText("Copy failed. Nothing was changed.")).toBeVisible();
@@ -486,7 +480,7 @@ test(
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Over ons");
     const dutch = row(page, "Nederlands · nl");
-    await expect(dutch).toContainText("Current");
+    await expect(dutch).toContainText("Current site");
     await expect(dutch).toContainText("Follows English");
     await expect(dutch).toContainText("1 text not translated");
     const quote = page.getByRole("group", { name: /^Quote:/ });
@@ -504,7 +498,8 @@ async function addParagraph(page: Page): Promise<void> {
   await loginAs(page, "paula");
   await openEditor(page, leafUrl("leaf.about"), "About us");
   const blocks = page.getByRole("group", { name: "Blocks" });
-  await blocks.getByRole("button", { name: "Add block", exact: true }).first().click();
+  // The last one is of the page itself; those before it are inside its columns.
+  await blocks.getByRole("button", { name: "Add block", exact: true }).last().click();
   await page
     .getByRole("dialog", { name: "Add block" })
     .getByRole("option", { name: /^Text/ })

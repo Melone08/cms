@@ -44,13 +44,18 @@ test("Create and select activated again while the new leaf's summary loads creat
     </FormProviders>,
   );
   const user = userEvent.setup();
-  const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+  const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
   await user.type(within(slideOver).getByRole("textbox", { name: "Title" }), "Seasonal");
   const button = within(slideOver).getByRole("button", { name: "Create and select" });
 
   await user.click(button);
   await waitFor(() => {
-    expect(data.calls.map((call) => call.name)).toEqual(["leaf_create", "ref_summaries"]);
+    // The first read is for the path of the parent, which the slug shows.
+    expect(data.calls.map((call) => call.name)).toEqual([
+      "ref_summaries",
+      "leaf_create",
+      "ref_summaries",
+    ]);
   });
   // The leaf exists and its summary is still loading: the button stays busy, and neither Mod+Enter
   // nor Mod+S creates it again.
@@ -112,7 +117,7 @@ test("a press outside a changed slide-over keeps track of the focus", async () =
     const user = userEvent.setup();
     const opener = screen.getByRole("button", { name: "Create new category" });
     await user.click(opener);
-    const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+    const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
     const title = within(slideOver).getByRole("textbox", { name: "Title" });
     await user.type(title, "Seasonal");
     // The press takes the focus from the field before the slide-over asks.

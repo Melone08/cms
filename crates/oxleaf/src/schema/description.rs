@@ -132,8 +132,9 @@ impl SchemaDescription {
     }
 
     /// The canonical JSON form: two-space indentation, `\n` line ends, one `\n` after the closing
-    /// brace. The optional hints (`monospace` on text, `full` on a relation, `table` on a list)
-    /// are omitted unless enabled. Building the description twice from the same code yields the same bytes.
+    /// brace. The optional hints (`monospace` on text, `full` on a relation, `table` on a list,
+    /// `icon` on a panel) are omitted unless declared. Building the description twice from the same
+    /// code yields the same bytes.
     #[must_use]
     pub fn to_json(&self) -> String {
         let mut json =
@@ -1017,6 +1018,8 @@ pub struct PanelDef {
     pub kind: PanelKind,
     /// The panel's name in the admin sidebar.
     pub label: Label,
+    /// The name of the panel's icon; `None` when the panel declares none.
+    pub icon: Option<String>,
     /// The path literal of a list panel's parent (a leaf's path, or `/_data`) or of a tree panel's
     /// root; `None` for a single panel.
     pub from: Option<String>,
@@ -1039,7 +1042,7 @@ impl PanelDef {
     /// The panel's JSON form in the description: `PanelJson`, which `schema_describe` also lists
     /// per site group.
     pub(crate) fn to_value(&self) -> Value {
-        object([
+        let mut panel = object([
             ("handle", Value::from(self.handle.as_str())),
             ("kind", Value::from(self.kind.wire())),
             ("label", self.label.to_value()),
@@ -1052,7 +1055,11 @@ impl PanelDef {
             ("columns", strings(&self.columns)),
             ("exclude", strings(&self.exclude)),
             ("leaf", optional_string(self.leaf.as_deref())),
-        ])
+        ]);
+        if let Some(icon) = &self.icon {
+            panel["icon"] = Value::from(icon.as_str());
+        }
+        panel
     }
 }
 

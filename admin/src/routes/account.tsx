@@ -1,20 +1,28 @@
-import { ActionBar } from "../app/ActionBar";
+import { Globe, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
-import { checkPair, problemOn } from "../app/auth";
+import { ActionBar } from "../app/ActionBar";
+import { checkPair, PASSWORD_MIN, problemOn } from "../app/auth";
 import { ScreenHeading } from "../app/ScreenHeading";
 import { useData } from "../data/context";
 import { AdminError, actionErrorEffect, retryAfterSeconds } from "../data/errors";
 import { useSession, useSessionStore } from "../data/session";
 import { setLanguage, t, tEnum, type Language } from "../i18n";
+import { Part } from "../resource/nodes/Part";
+import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { RadioGroup } from "../ui/RadioGroup";
 import { Select } from "../ui/Select";
-import { TextInput } from "../ui/TextInput";
+import { PasswordInput, TextInput } from "../ui/TextInput";
 import { applyTheme, type ThemeSetting } from "../ui/theme";
 import { useToasts, type Toasts } from "../ui/Toast";
 
 const LANGUAGES: readonly Language[] = ["en", "nl"];
 const THEMES: readonly ThemeSetting[] = ["system", "light", "dark"];
+const THEME_ICONS: Readonly<Record<ThemeSetting, LucideIcon>> = {
+  system: Monitor,
+  light: Sun,
+  dark: Moon,
+};
 
 /** The toast of an action that failed, by its error kind; never a success. */
 function failureToast(toasts: Toasts, failure: unknown): void {
@@ -129,18 +137,28 @@ export default function View() {
   };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div>
       <ActionBar>
         <ScreenHeading title={title} />
       </ActionBar>
-      <div className="flex max-w-[768px] flex-col gap-8">
-        <section aria-labelledby="account-profile" className="flex flex-col gap-4">
-          <h2 id="account-profile" className="text-lg font-semibold">
-            {t("account.profile")}
-          </h2>
+      <div>
+        <Part
+          heading={t("account.profile")}
+          headingId="account-profile"
+          hint={t("account.profileHint")}
+        >
+          <div className="flex min-w-0 items-center gap-3 wrap-anywhere">
+            <Avatar name={user?.name ?? ""} current large />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-base font-medium text-text">{user?.name}</span>
+              <span className="text-sm text-muted">{user?.email}</span>
+            </div>
+          </div>
           <form className="flex flex-col gap-4" onSubmit={(event) => void saveProfile(event)}>
             <TextInput
               label={t("account.name")}
+              marked
+              aria-required="true"
               name="name"
               autoComplete="name"
               value={name}
@@ -149,24 +167,19 @@ export default function View() {
                 setName(event.target.value);
               }}
             />
-            <div className="flex flex-col gap-1">
-              <span className="text-base font-medium">{t("account.email")}</span>
-              <span className="text-base text-muted">{user?.email}</span>
-            </div>
-            <div>
-              <Button type="submit" busy={savingName}>
-                {t("account.saveProfile")}
-              </Button>
-            </div>
+            <Button type="submit" variant="primary" busy={savingName} className="self-start">
+              {t("account.saveProfile")}
+            </Button>
           </form>
-        </section>
-
-        <section aria-labelledby="account-preferences" className="flex flex-col gap-4">
-          <h2 id="account-preferences" className="text-lg font-semibold">
-            {t("account.preferences")}
-          </h2>
+        </Part>
+        <Part
+          heading={t("account.preferences")}
+          headingId="account-preferences"
+          hint={t("account.preferencesHint")}
+        >
           <Select
             label={t("account.language")}
+            icon={Globe}
             value={language}
             options={LANGUAGES.map((value) => ({ value, label: tEnum("language", value) }))}
             onValueChange={(next) => {
@@ -174,23 +187,28 @@ export default function View() {
             }}
           />
           <RadioGroup
+            variant="segmented"
+            labelled
             label={t("account.theme")}
             value={theme}
-            options={THEMES.map((value) => ({ value, label: tEnum("theme", value) }))}
+            options={THEMES.map((value) => ({
+              value,
+              label: tEnum("theme", value),
+              icon: THEME_ICONS[value],
+            }))}
             onValueChange={(next) => {
               if (next !== theme) void chooseTheme(next);
             }}
           />
-        </section>
-
-        <section aria-labelledby="account-password" className="flex flex-col gap-4">
-          <h2 id="account-password" className="text-lg font-semibold">
-            {t("account.password")}
-          </h2>
+        </Part>
+        <Part
+          heading={t("account.password")}
+          headingId="account-password"
+          hint={t("account.passwordHint")}
+        >
           <form className="flex flex-col gap-4" onSubmit={(event) => void changePassword(event)}>
-            <TextInput
+            <PasswordInput
               label={t("account.currentPassword")}
-              type="password"
               name="current-password"
               autoComplete="current-password"
               value={passwords.current}
@@ -199,35 +217,34 @@ export default function View() {
                 setPasswords({ ...passwords, current: event.target.value });
               }}
             />
-            <TextInput
-              label={t("account.newPassword")}
-              type="password"
-              name="new-password"
-              autoComplete="new-password"
-              value={passwords.next}
-              error={passwordErrors.next}
-              onChange={(event) => {
-                setPasswords({ ...passwords, next: event.target.value });
-              }}
-            />
-            <TextInput
-              label={t("account.confirmPassword")}
-              type="password"
-              name="confirm-password"
-              autoComplete="new-password"
-              value={passwords.confirm}
-              error={passwordErrors.confirm}
-              onChange={(event) => {
-                setPasswords({ ...passwords, confirm: event.target.value });
-              }}
-            />
-            <div>
-              <Button type="submit" busy={changingPassword}>
-                {t("account.changePassword")}
-              </Button>
+            <div className="grid gap-4 md:grid-cols-2">
+              <PasswordInput
+                label={t("account.newPassword")}
+                hint={t("auth.passwordTooShort", { min: PASSWORD_MIN })}
+                name="new-password"
+                autoComplete="new-password"
+                value={passwords.next}
+                error={passwordErrors.next}
+                onChange={(event) => {
+                  setPasswords({ ...passwords, next: event.target.value });
+                }}
+              />
+              <PasswordInput
+                label={t("account.confirmPassword")}
+                name="confirm-password"
+                autoComplete="new-password"
+                value={passwords.confirm}
+                error={passwordErrors.confirm}
+                onChange={(event) => {
+                  setPasswords({ ...passwords, confirm: event.target.value });
+                }}
+              />
             </div>
+            <Button type="submit" busy={changingPassword} className="self-start">
+              {t("account.changePassword")}
+            </Button>
           </form>
-        </section>
+        </Part>
       </div>
     </div>
   );

@@ -3,6 +3,8 @@
 // asked for once a link names a new video, and again on "Refresh details". They fill in what the
 // editor left open and never block a save.
 
+import { clsx } from "clsx";
+import { Image, Link, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { hasCapability } from "../../app/access";
 import { AssetThumb } from "../../app/AssetThumb";
@@ -10,7 +12,8 @@ import { useData } from "../../data/context";
 import { AdminError } from "../../data/errors";
 import { useSession } from "../../data/session";
 import { t } from "../../i18n";
-import { Button } from "../../ui/Button";
+import { Button, IconButton } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { AssetPicker } from "../asset/AssetPicker";
 import {
   clockTime,
@@ -227,53 +230,49 @@ export function EmbedEditor({
           : (image?.filename ?? poster.asset);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-4.5">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-base font-medium text-text">
           {t("embed.link")}
         </label>
-        <input
-          id={id}
-          type="text"
-          inputMode="url"
-          spellCheck={false}
-          value={link}
-          disabled={disabled}
-          onChange={(event) => {
-            type(event.target.value);
-          }}
-          onBlur={leave}
-          className={INPUT}
-          {...(embed === null ? problem : {})}
-        />
-        {embed === null ? <p className="text-sm text-muted">{t("embed.linkHelp")}</p> : null}
-        {embed === null ? null : (
-          <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2">
-            <p className="text-sm text-muted">{facts.join(" · ")}</p>
-            {disabled ? null : (
-              <Button
-                variant="ghost"
-                busy={request.phase === "loading"}
-                onClick={() => void ask(embed)}
-              >
-                {t("embed.refresh")}
-              </Button>
-            )}
-          </div>
-        )}
+        <span className="relative flex items-center">
+          <span className="pointer-events-none absolute left-3 text-muted">
+            <Icon icon={Link} name="link" />
+          </span>
+          <input
+            id={id}
+            type="text"
+            inputMode="url"
+            spellCheck={false}
+            value={link}
+            disabled={disabled}
+            onChange={(event) => {
+              type(event.target.value);
+            }}
+            onBlur={leave}
+            className={`${INPUT} pl-9`}
+            {...(embed === null ? problem : {})}
+          />
+        </span>
+        <p className="text-sm text-muted">
+          {embed === null ? t("embed.linkHelp") : facts.join(" · ")}
+        </p>
         <p
           role="status"
-          className={request.phase === "loading" ? "text-sm text-muted" : "text-sm text-warning"}
+          className={clsx(
+            "text-sm empty:hidden",
+            request.phase === "loading" ? "text-muted" : "text-warning",
+          )}
         >
           {notice}
         </p>
       </div>
       {embed === null ? null : (
         <>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-title`} className="text-base font-medium text-text">
               {t("embed.title")}
-              <span aria-hidden="true" className="ml-0.5 text-danger">
+              <span aria-hidden="true" className="ml-1 text-accent">
                 *
               </span>
             </label>
@@ -292,7 +291,66 @@ export function EmbedEditor({
               {...problem}
             />
           </div>
-          <div className="flex flex-col gap-1">
+          <div role="group" aria-labelledby={`${id}-image`} className="flex flex-col gap-1.5">
+            <span id={`${id}-image`} className="text-base font-medium text-text">
+              {t("embed.image")}
+            </span>
+            <div className="flex items-center gap-3 rounded-md border border-border-raised p-2.5">
+              <AssetThumb
+                url={image?.thumbnail_url}
+                kind="video"
+                alt=""
+                className="h-15 w-23 shrink-0 rounded-sm"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span
+                  className={
+                    poster === null
+                      ? "text-sm text-muted"
+                      : "truncate text-base font-medium text-text"
+                  }
+                >
+                  {imageText}
+                </span>
+                {disabled ? null : (
+                  <span className="flex flex-wrap items-center gap-x-4">
+                    <Button
+                      ref={imageButton}
+                      variant="link"
+                      onClick={() => {
+                        setPicking(true);
+                      }}
+                      onBlur={leave}
+                    >
+                      {poster?.source === "custom" ? t("asset.replace") : t("embed.imageChoose")}
+                      <Icon icon={Image} name="image" />
+                    </Button>
+                    {poster?.source === "custom" ? (
+                      <Button
+                        variant="link"
+                        busy={request.phase === "loading"}
+                        onClick={() => void ask(embed, true)}
+                      >
+                        {t("embed.imageReset", { provider: provider ?? "" })}
+                      </Button>
+                    ) : null}
+                  </span>
+                )}
+              </span>
+              {disabled ? null : (
+                <IconButton
+                  size="sm"
+                  label={t("embed.refresh")}
+                  title={t("embed.refresh")}
+                  busy={request.phase === "loading"}
+                  onClick={() => void ask(embed)}
+                >
+                  <Icon icon={RefreshCw} name="refresh-cw" />
+                </IconButton>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-caption`} className="text-base font-medium text-text">
               {t("embed.caption")}
             </label>
@@ -308,43 +366,6 @@ export function EmbedEditor({
               onBlur={leave}
               className={INPUT}
             />
-          </div>
-          <div role="group" aria-labelledby={`${id}-image`} className="flex flex-col gap-1">
-            <span id={`${id}-image`} className="text-base font-medium text-text">
-              {t("embed.image")}
-            </span>
-            <div className="flex flex-wrap items-center gap-3 rounded-md border border-border-default px-3 py-2">
-              <AssetThumb
-                url={image?.thumbnail_url}
-                kind="video"
-                alt=""
-                className="h-9 w-16 shrink-0 rounded-sm"
-              />
-              <span className="min-w-0 flex-1 text-sm text-muted">{imageText}</span>
-              {disabled ? null : (
-                <span className="flex flex-wrap items-center gap-1">
-                  <Button
-                    ref={imageButton}
-                    variant="ghost"
-                    onClick={() => {
-                      setPicking(true);
-                    }}
-                    onBlur={leave}
-                  >
-                    {poster?.source === "custom" ? t("asset.replace") : t("embed.imageChoose")}
-                  </Button>
-                  {poster?.source === "custom" ? (
-                    <Button
-                      variant="ghost"
-                      busy={request.phase === "loading"}
-                      onClick={() => void ask(embed, true)}
-                    >
-                      {t("embed.imageReset", { provider: provider ?? "" })}
-                    </Button>
-                  ) : null}
-                </span>
-              )}
-            </div>
           </div>
         </>
       )}

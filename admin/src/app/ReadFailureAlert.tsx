@@ -1,5 +1,8 @@
+import { RotateCw } from "lucide-react";
 import { t } from "../i18n";
+import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import type { ReadFailure } from "./actions";
 
 /**
@@ -14,13 +17,17 @@ export function ReadFailureAlert({
   onRetry: () => void;
 }) {
   return (
-    <div role="alert" className="flex items-center justify-between gap-2">
-      <span className="text-sm text-danger">{failure.text}</span>
-      {failure.retry ? (
-        <Button variant="ghost" onClick={onRetry}>
-          {t("common.tryAgain")}
-        </Button>
-      ) : null}
-    </div>
+    <Banner
+      tone="danger"
+      title={failure.text}
+      actions={
+        failure.retry ? (
+          <Button variant="link" onClick={onRetry}>
+            {t("common.tryAgain")}
+            <Icon icon={RotateCw} name="rotate-cw" />
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }

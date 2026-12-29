@@ -37,8 +37,8 @@ export interface AdminRouter {
     only: readonly string[],
   ): Promise<Record<string, unknown> | null>;
   useScreen(): ScreenState;
-  /** True once a navigation has been pending for 300 ms. */
-  usePending(): boolean;
+  /** The path of a navigation once it has been pending for 300 ms, else `null`. */
+  usePending(): string | null;
   /** The unsaved-changes guard; `false` cancels the navigation. */
   setGuard(guard: (() => Promise<boolean>) | null): void;
   Link: ComponentType<

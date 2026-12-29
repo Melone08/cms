@@ -98,7 +98,7 @@ test("AC-REV-05 selecting a revision and a From side is a deep link", async ({ p
   await revisions(page).getByRole("link", { name: "#2 · Published" }).click();
   await expect(page.getByRole("heading", { name: "Comparing #1 with #2" })).toBeVisible();
   await page.getByRole("combobox", { name: "From" }).click();
-  await page.getByRole("option", { name: "#1", exact: true }).click();
+  await page.getByRole("option", { name: "#1 · Created", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Comparing #1 with #2" })).toBeVisible();
   await expect(revisions(page).getByRole("link", { name: "#2 · Published" })).toHaveAttribute(

@@ -155,14 +155,14 @@ function writes(data: ReturnType<typeof createDataStub>) {
 /** Opens the Category field's picker. */
 async function openCategoryPicker(user: ReturnType<typeof userEvent.setup>) {
   const field = screen.getByRole("group", { name: /^Category/ });
-  await user.click(within(field).getByRole("button", { name: /^(Change|Choose category)$/ }));
+  await user.click(within(field).getByRole("button", { name: /^(Change |Choose category$)/ }));
   return screen.findByRole("dialog", { name: "Choose category" });
 }
 
 /** Opens "Create new category" from the open picker and types a title; returns the slide-over. */
 async function createFromPicker(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Create new category" }));
-  const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+  const slideOver = await screen.findByRole("dialog", { name: "Create new category" });
   await user.type(within(slideOver).getByRole("textbox", { name: "Title" }), "Design");
   return slideOver;
 }
@@ -231,7 +231,7 @@ test("Mod+S in the create slide-over over the edit screen creates and selects, a
   const save = press({ key: "s", code: "KeyS", [MOD_FLAG]: true });
   expect(save.defaultPrevented).toBe(true);
   await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Add category" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Create new category" })).toBeNull();
   });
   await waitFor(() => {
     expect(screen.queryByRole("dialog", { name: "Choose category" })).toBeNull();
@@ -279,7 +279,7 @@ test("Mod+S in the create slide-over on the new-leaf screen creates and selects 
 
   await user.keyboard(`{${MOD}>}s{/${MOD}}`);
   await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Add category" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Create new category" })).toBeNull();
   });
   await waitFor(() => {
     expect(screen.queryByRole("dialog", { name: "Choose category" })).toBeNull();
@@ -309,7 +309,7 @@ test("Mod+S and Mod+Enter in a picker opened from the create slide-over's form l
   const related = screen.getByRole("group", { name: /^Related articles/ });
   await user.click(within(related).getByRole("button", { name: "Add article" }));
   await user.click(await screen.findByRole("button", { name: "Create new article" }));
-  const slideOver = await screen.findByRole("dialog", { name: "Add article" });
+  const slideOver = await screen.findByRole("dialog", { name: "Create new article" });
   await user.type(within(slideOver).getByRole("textbox", { name: "Title" }), "Launch");
   const category = within(slideOver).getByRole("group", { name: /^Category/ });
   await user.click(within(category).getByRole("button", { name: "Choose category" }));
@@ -324,7 +324,7 @@ test("Mod+S and Mod+Enter in a picker opened from the create slide-over's form l
   expect(enter.defaultPrevented).toBe(false);
   expect(writes(data)).toEqual([]);
   expect(screen.getByRole("dialog", { name: "Choose category" })).toBe(picker);
-  expect(screen.getByRole("dialog", { name: "Add article", hidden: true })).toBe(slideOver);
+  expect(screen.getByRole("dialog", { name: "Create new article", hidden: true })).toBe(slideOver);
   // Hidden from the accessibility tree while the picker is open over it.
   expect(within(slideOver).getByRole("textbox", { name: "Title", hidden: true })).toHaveProperty(
     "value",

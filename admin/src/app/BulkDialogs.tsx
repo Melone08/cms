@@ -1,6 +1,7 @@
 // The dialogs of a list panel's bulk actions: publish, unpublish and move to the trash, one
 // action per item in row order.
 
+import { ArrowUpRight, CircleAlert, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useData } from "../data/context";
 import { AdminError } from "../data/errors";
@@ -12,6 +13,9 @@ import { pickLabel, t, tMessage, useLanguage } from "../i18n";
 import { AlertDialog } from "../ui/AlertDialog";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { DialogActions } from "../ui/DialogActions";
+import { Icon } from "../ui/Icon";
+import { Link } from "../ui/Link";
 import { useToasts } from "../ui/Toast";
 import { afterReadFailure, readFailure, type ReadFailure } from "./actions";
 import { useAdminRouter } from "./adminRouter";
@@ -27,6 +31,9 @@ export interface BulkRow {
 function titleOf(row: BulkRow): string {
   return row.title === "" ? t("common.untitled") : row.title;
 }
+
+/** The rows of a dialog's items, between rules. */
+const ITEMS = "flex flex-col divide-y divide-border-default border-t border-border-default";
 
 interface PublishEntry {
   row: BulkRow;
@@ -54,6 +61,7 @@ export function BulkPublishDialog({
   const toasts = useToasts();
   const [entries, setEntries] = useState<readonly PublishEntry[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   // The dialog is mounted when it opens, so its state starts empty.
   useEffect(() => {
@@ -101,11 +109,8 @@ export function BulkPublishDialog({
     setBusy(false);
     const k = result.succeeded.length;
     const n = rows.length;
-    toasts.success(
-      k === n
-        ? t("list.bulkPublish.done", { k })
-        : t("list.bulkPublish.partial", { k, n, m: n - k }),
-    );
+    if (k === n) toasts.success(t("list.bulkPublish.done", { k }));
+    else toasts.warning(t("list.bulkPublish.partial", { k, n, m: n - k }));
     onClose();
   };
 
@@ -116,25 +121,46 @@ export function BulkPublishDialog({
         if (!next) onClose();
       }}
       title={t("list.bulkPublish.title", { n: rows.length, site: siteName })}
+      closeButton
+      initialFocus={cancelRef}
     >
-      <ul aria-busy={entries === null ? true : undefined} className="flex flex-col gap-2">
+      <ul aria-busy={entries === null ? true : undefined} className={ITEMS}>
         {(entries ?? []).map((entry) => (
-          <li key={entry.row.leaf} className="flex flex-col">
-            <span className="text-base font-medium text-text">{titleOf(entry.row)}</span>
-            {entry.problems.length === 0 ? (
-              <span className="text-sm text-success">{t("list.bulkPublish.ready")}</span>
-            ) : (
-              entry.problems.map((problem) => (
-                <span key={problem} className="text-sm text-danger">
-                  {problem}
+          <li key={entry.row.leaf} className="flex flex-col gap-1.5 py-3.5">
+            <span className="flex items-start justify-between gap-3">
+              <span className="min-w-0 text-base font-medium text-text">{titleOf(entry.row)}</span>
+              {entry.problems.length === 0 ? (
+                <span className="flex shrink-0 items-center gap-2 text-sm leading-5 font-medium text-success">
+                  <span aria-hidden="true" className="size-[7px] rounded-full bg-success" />
+                  {t("list.bulkPublish.ready")}
                 </span>
-              ))
-            )}
+              ) : (
+                <span className="flex shrink-0 items-center gap-1.5 rounded-sm bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning [&>svg]:size-3.5">
+                  <Icon icon={CircleAlert} name="circle-alert" />
+                  {t("list.bulkPublish.issues", { n: entry.problems.length })}
+                </span>
+              )}
+            </span>
+            {entry.problems.map((problem) => (
+              <Link
+                key={problem}
+                to={`/admin/sites/${site}/leaves/${entry.row.leaf}`}
+                className="flex items-center gap-1 text-sm font-medium text-danger! [&>svg]:size-3.5 [&>svg]:shrink-0"
+              >
+                {problem}
+                <Icon icon={ArrowUpRight} name="arrow-up-right" />
+              </Link>
+            ))}
           </li>
         ))}
       </ul>
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
+      {entries !== null && ready.length > 0 && ready.length < rows.length ? (
+        <p className="mb-5 text-sm text-muted">{t("list.bulkPublish.onlyReady")}</p>
+      ) : null}
+      <DialogActions>
+        <Button ref={cancelRef} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
         <Button
           variant="primary"
           busy={busy}
@@ -145,7 +171,7 @@ export function BulkPublishDialog({
         >
           {t("list.bulkPublish.submit", { k: ready.length })}
         </Button>
-      </div>
+      </DialogActions>
     </Dialog>
   );
 }
@@ -167,6 +193,7 @@ export function BulkUnpublishDialog({
   const data = useData();
   const toasts = useToasts();
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   const unpublish = async () => {
     if (busy) return;
@@ -181,11 +208,8 @@ export function BulkUnpublishDialog({
     });
     setBusy(false);
     const k = result.succeeded.length;
-    toasts.success(
-      k === rows.length
-        ? t("list.bulkUnpublish.done", { n: k })
-        : t("list.bulkUnpublish.partial", { k, n: rows.length }),
-    );
+    if (k === rows.length) toasts.success(t("list.bulkUnpublish.done", { n: k }));
+    else toasts.warning(t("list.bulkUnpublish.partial", { k, n: rows.length }));
     onClose();
   };
 
@@ -196,11 +220,16 @@ export function BulkUnpublishDialog({
         if (!next) onClose();
       }}
       title={t("list.bulkUnpublish.title", { n: rows.length, site: siteName })}
+      description={t("list.bulkUnpublish.text", { site: siteName })}
+      closeButton
+      initialFocus={cancelRef}
     >
-      <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
+      <DialogActions>
+        <Button ref={cancelRef} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
         <Button
-          variant="primary"
+          variant="danger"
           busy={busy}
           onClick={() => {
             void unpublish();
@@ -208,7 +237,7 @@ export function BulkUnpublishDialog({
         >
           {t("leaf.unpublish")}
         </Button>
-      </div>
+      </DialogActions>
     </Dialog>
   );
 }
@@ -331,16 +360,18 @@ export function BulkTrashDialog({
       title={t("list.bulkTrash.title", { n: rows.length })}
       description={t("list.bulkTrash.text", { group: groupName })}
       initialFocus={cancelRef}
+      closeButton
       body={
         <div className="flex flex-col gap-3">
-          <ul aria-busy={usedIn === null ? true : undefined} className="flex flex-col gap-2">
+          <ul aria-busy={usedIn === null ? true : undefined} className={ITEMS}>
             {rows.map((row) => {
               const count = usedIn?.get(row.leaf);
               return (
-                <li key={row.leaf} className="flex flex-col">
+                <li key={row.leaf} className="flex flex-col gap-1 py-3">
                   <span className="text-base font-medium text-text">{titleOf(row)}</span>
                   {typeof count === "number" && count > 0 ? (
-                    <span className="text-sm text-danger">
+                    <span className="flex items-center gap-1.5 text-sm text-warning [&>svg]:size-3.5">
+                      <Icon icon={TriangleAlert} name="triangle-alert" />
                       {t("list.bulkTrash.skipped", { n: count })}
                     </span>
                   ) : typeof count === "object" && !count.retry ? (

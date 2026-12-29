@@ -263,6 +263,7 @@ pub struct Resource {
     pub(crate) name: &'static str,
     pub(crate) label: Text,
     pub(crate) singular: Option<Text>,
+    pub(crate) icon: Option<&'static str>,
     pub(crate) needs: Vec<Permission>,
     pub(crate) nav: bool,
     pub(crate) record_key: &'static str,
@@ -295,6 +296,7 @@ impl Resource {
             name,
             label: label.into(),
             singular: None,
+            icon: None,
             needs: Vec::new(),
             nav: true,
             record_key: "id",
@@ -311,6 +313,14 @@ impl Resource {
     #[must_use]
     pub fn singular(mut self, label: impl Into<Text>) -> Resource {
         self.singular = Some(label.into());
+        self
+    }
+
+    /// The icon in the sidebar, the header and the empty table, by its
+    /// [Lucide](https://lucide.dev/icons) name; `package` by default.
+    #[must_use]
+    pub fn icon(mut self, name: &'static str) -> Resource {
+        self.icon = Some(name);
         self
     }
 
@@ -463,6 +473,7 @@ impl Resource {
             "scope": scope,
             "label": self.label.json(cx),
             "singular": singular.json(cx),
+            "icon": self.icon,
             "paths": { "index": index_path, "create": create_path, "detail": detail_path },
             "screens": { "index": index_screen, "create": create_screen, "detail": detail_screen },
             "needs": self.needs.iter().map(permission_wire).collect::<Vec<_>>(),

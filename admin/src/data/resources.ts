@@ -3,7 +3,7 @@
 // without loading the renderer under `src/resource/`.
 
 import { createContext } from "react";
-import type { ResourceDescription } from "../resource/types";
+import type { ResourceDescription, TextJson } from "../resource/types";
 
 /** A description without resources, extensions or labels. */
 export const EMPTY_DESCRIPTION: ResourceDescription = {
@@ -13,6 +13,11 @@ export const EMPTY_DESCRIPTION: ResourceDescription = {
   slots: [],
   labels: { capabilities: {}, audit_codes: {}, target_kinds: {}, messages: {} },
 };
+
+/** An extension's text, which the server resolved to the admin language. */
+export function plain(text: TextJson): string {
+  return "text" in text ? text.text : "";
+}
 
 export const DescriptionContext = createContext(EMPTY_DESCRIPTION);
 

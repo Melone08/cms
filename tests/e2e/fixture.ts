@@ -627,6 +627,14 @@ const NAME_MISMATCH = "label-content-name-mismatch";
 const NAMED_BY_FIRST_WORDS =
   '[role="treeitem"][aria-describedby^="tree-type-"], [role="option"][aria-describedby$="-description"], nav[aria-label] button[aria-haspopup="menu"]';
 
+/**
+ * The empty spans with which Base UI keeps the focus in an open menu: focusable and `aria-hidden`
+ * by design, since they pass the focus on. Axe leaves them for review while it sees a modal layer,
+ * but it looks for that layer at fixed points of the window, and Base UI cuts the menu's button out
+ * of it: with a button at such a point (the site switcher at 1440×900) it reports them instead.
+ */
+const FOCUS_GUARD = "[data-base-ui-focus-guard]";
+
 /** The axe run every admin screen passes. */
 export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
@@ -636,6 +644,7 @@ export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
   const results = await axe()
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .disableRules(NAME_MISMATCH)
+    .exclude(FOCUS_GUARD)
     .analyze();
   const mismatch = await axe().withRules(NAME_MISMATCH).exclude(NAMED_BY_FIRST_WORDS).analyze();
   const serious = [...results.violations, ...mismatch.violations].filter(
@@ -674,4 +683,11 @@ export function skipUnlessOutcome(experiment: string, value: string, key?: strin
     recorded !== value,
     `the outcome ${experiment}${key === undefined ? "" : `:${key}`} is ${recorded ?? "not recorded"}, not ${value}`,
   );
+}
+
+/** Shows the alt text of another site in an asset's form. */
+export async function showAltOf(scope: Page | Locator, site: RegExp): Promise<void> {
+  const page = "page" in scope ? scope.page() : scope;
+  await scope.getByRole("button", { name: /^Alt text of site/ }).click();
+  await page.getByRole("menuitemradio", { name: site }).click();
 }

@@ -501,21 +501,22 @@ async fn leaf_create(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, Error
         None => Value::Null,
     };
     props.insert("parent".into(), parent_summary);
-    let unplaced = || json!({ "panel": null, "ancestors": [] });
-    let breadcrumb = match parent {
-        Some(id) => {
-            let crumbs = breadcrumb(cx, id, site, &Value::Null).await?;
-            // Only a panel the principal may view on the site names the way there.
-            let summary = cx.summary().await;
-            let viewable = crumbs["panel"].as_str().is_some_and(|panel| {
-                summary.sites.iter().any(|entry| {
-                    entry.site == site && entry.panels.iter().any(|held| held.panel == panel)
-                })
-            });
-            if viewable { crumbs } else { unplaced() }
-        }
-        None => unplaced(),
+    let crumbs = match listed_child(cx, site, parent, content_type).await? {
+        Some(panel) => json!({ "panel": panel, "ancestors": [] }),
+        None => match parent {
+            Some(id) => breadcrumb(cx, id, site, Trail::Through).await?,
+            None => unplaced(),
+        },
     };
+    // Only a panel the principal may view on the site names the way there.
+    let summary = cx.summary().await;
+    let viewable = crumbs["panel"].as_str().is_some_and(|panel| {
+        summary
+            .sites
+            .iter()
+            .any(|entry| entry.site == site && entry.panels.iter().any(|held| held.panel == panel))
+    });
+    let breadcrumb = if viewable { crumbs } else { unplaced() };
     props.insert("breadcrumb".into(), breadcrumb);
     Ok(view("leaf.create", props))
 }
@@ -546,7 +547,10 @@ async fn leaf_edit(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, Error> 
         props.insert("access".into(), access(cx, leaf, site).await?);
     }
     if request.wants("breadcrumb") {
-        props.insert("breadcrumb".into(), breadcrumb(cx, leaf, site, &doc).await?);
+        props.insert(
+            "breadcrumb".into(),
+            breadcrumb(cx, leaf, site, Trail::Above).await?,
+        );
     }
     if request.wants("refs") {
         props.insert("refs".into(), refs_of(cx, site, &doc).await?);
@@ -692,12 +696,29 @@ async fn access(cx: &LoadCx, leaf: LeafId, site: &str) -> Result<Value, Error> {
     Ok(Value::Object(out))
 }
 
-/// The breadcrumb of a leaf: the panel it belongs to (the first that includes it), and for a tree
-/// panel each ancestor from the panel's root down, with its title on the site.
-async fn breadcrumb(cx: &LoadCx, leaf: LeafId, site: &str, _doc: &Value) -> Result<Value, Error> {
+/// Where a breadcrumb ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trail {
+    /// Above the leaf, whose own crumb the screen adds.
+    Above,
+    /// With the leaf itself, for what comes below it.
+    Through,
+}
+
+/// The breadcrumb of a leaf no panel includes, or none the principal may view.
+fn unplaced() -> Value {
+    json!({ "panel": null, "ancestors": [] })
+}
+
+/// The breadcrumb of a leaf: the panel it belongs to (the first that includes it), and the leaves
+/// between that panel and the leaf, with their titles on the site. A panel stands for its own leaf:
+/// the root of a tree and the leaf of a single panel are left out.
+async fn breadcrumb(cx: &LoadCx, leaf: LeafId, site: &str, trail: Trail) -> Result<Value, Error> {
+    use crate::schema::PanelPaths as _;
+
     let mut exec = cx.runtime.reader.exec();
     let Some(place) = crate::storage::place(&mut exec, leaf).await? else {
-        return Ok(json!({ "panel": null, "ancestors": [] }));
+        return Ok(unplaced());
     };
     let paths = crate::site::panel_paths::load(&mut exec, &place.site_group).await?;
     let panels = cx
@@ -705,27 +726,76 @@ async fn breadcrumb(cx: &LoadCx, leaf: LeafId, site: &str, _doc: &Value) -> Resu
         .schema
         .panels_including(&place.site_group, &place.place(), &paths);
     let Some(def) = panels.first() else {
-        return Ok(json!({ "panel": null, "ancestors": [] }));
+        return Ok(unplaced());
     };
+    let own = match def.kind {
+        PanelKind::Tree => def.from.as_deref(),
+        PanelKind::Single => def.leaf.as_deref(),
+        PanelKind::List => None,
+    }
+    .and_then(|path| paths.leaf_at(&place.site_group, path));
+
     let mut ancestors = Vec::new();
-    if def.kind == PanelKind::Tree {
-        use crate::schema::PanelPaths as _;
-        let root = def
-            .from
-            .as_deref()
-            .and_then(|path| paths.leaf_at(&place.site_group, path));
-        let chain = cx.runtime.storage.ancestors(leaf, site).await?;
-        let mut started = root.is_none();
-        for ancestor in chain {
-            if Some(ancestor.id) == root {
-                started = true;
-            }
+    if def.kind == PanelKind::Tree && own != Some(leaf) {
+        let mut started = own.is_none();
+        for ancestor in cx.runtime.storage.ancestors(leaf, site).await? {
             if started {
                 ancestors.push(json!({ "leaf": ancestor.id, "title": ancestor.title }));
             }
+            started |= Some(ancestor.id) == own;
         }
     }
+    if trail == Trail::Through && own != Some(leaf) {
+        let title = cx
+            .runtime
+            .storage
+            .head(leaf, site)
+            .await?
+            .map(|head| head.title)
+            .unwrap_or_default();
+        ancestors.push(json!({ "leaf": leaf, "title": title }));
+    }
     Ok(json!({ "panel": def.handle, "ancestors": ancestors }))
+}
+
+/// The list panel that will hold a new leaf of `content_type` under `parent`, or without a parent
+/// directly under `/_data`, if there is one.
+async fn listed_child(
+    cx: &LoadCx,
+    site: &str,
+    parent: Option<LeafId>,
+    content_type: &str,
+) -> Result<Option<String>, Error> {
+    let mut exec = cx.runtime.reader.exec();
+    let (ancestors, under_data) = match parent {
+        Some(id) => {
+            let Some(place) = crate::storage::place(&mut exec, id).await? else {
+                return Ok(None);
+            };
+            let above = place.place();
+            let ancestors = std::iter::once(id).chain(above.ancestors.iter().copied());
+            (ancestors.collect::<Vec<_>>(), above.under_data)
+        }
+        None => (Vec::new(), true),
+    };
+    let Some(group) = cx.runtime.sites.group_of(site) else {
+        return Ok(None);
+    };
+    let paths = crate::site::panel_paths::load(&mut exec, group.handle()).await?;
+    let child = crate::schema::LeafPlace {
+        id: LeafId::new(),
+        content_type,
+        ancestors: &ancestors,
+        under_data,
+    };
+    Ok(cx
+        .runtime
+        .schema
+        .panels_including(group.handle(), &child, &paths)
+        .into_iter()
+        .next()
+        .filter(|def| def.kind == PanelKind::List)
+        .map(|def| def.handle.clone()))
 }
 
 /// `ref_summaries` for every reference of a document's fields.
@@ -892,6 +962,12 @@ async fn leaf_revisions(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, Er
     if request.wants("access") {
         props.insert("access".into(), access(cx, leaf, site).await?);
     }
+    if request.wants("breadcrumb") {
+        props.insert(
+            "breadcrumb".into(),
+            breadcrumb(cx, leaf, site, Trail::Above).await?,
+        );
+    }
     Ok(view("leaf.revisions", props))
 }
 
@@ -919,6 +995,7 @@ async fn assets(cx: &LoadCx, request: &Request<'_>) -> Result<Loaded, Error> {
                 ("q", "q"),
                 ("type", "type"),
                 ("missing_alt", "missing_alt"),
+                ("sort", "sort"),
             ],
         );
         page(&mut input, request);

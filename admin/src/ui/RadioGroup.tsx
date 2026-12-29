@@ -1,16 +1,22 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup as Base } from "@base-ui/react/radio-group";
 import { clsx } from "clsx";
+import type { LucideIcon } from "lucide-react";
 import { useId } from "react";
+import { Icon } from "./Icon";
 
 export interface RadioOption<V extends string> {
   value: V;
   label: string;
+  /** Stands for the label in a segmented control, where the label is a tooltip. */
+  icon?: LucideIcon;
 }
 
 /**
  * A labelled group of radio buttons; the group's accessible name is `label`. `segmented` draws the
- * options as one segmented control with the label hidden (the command palette's scope).
+ * options as one segmented control with the label hidden (the command palette's scope); `wide` lets
+ * it fill its column; `labelled` shows the group's label above it, and that of each option after its
+ * icon.
  */
 export function RadioGroup<V extends string>({
   label,
@@ -19,6 +25,8 @@ export function RadioGroup<V extends string>({
   onValueChange,
   disabled,
   variant = "default",
+  wide = false,
+  labelled = false,
 }: {
   label: string;
   value: V;
@@ -26,12 +34,25 @@ export function RadioGroup<V extends string>({
   onValueChange: (value: V) => void;
   disabled?: boolean;
   variant?: "default" | "segmented";
+  wide?: boolean;
+  labelled?: boolean;
 }) {
   const labelId = useId();
   const segmented = variant === "segmented";
   return (
-    <div className={segmented ? "inline-flex shrink-0" : "flex flex-col gap-1"}>
-      <span id={labelId} className={segmented ? "sr-only" : "text-base font-medium text-text"}>
+    <div
+      className={
+        segmented && !labelled
+          ? wide
+            ? "flex"
+            : "inline-flex shrink-0"
+          : "flex flex-col gap-[7px]"
+      }
+    >
+      <span
+        id={labelId}
+        className={segmented && !labelled ? "sr-only" : "text-base font-medium text-text"}
+      >
         {label}
       </span>
       <Base
@@ -44,7 +65,10 @@ export function RadioGroup<V extends string>({
         }}
         className={
           segmented
-            ? "inline-flex gap-0.5 rounded-md border border-border-default bg-surface-sunken p-0.5"
+            ? clsx(
+                "inline-flex gap-px self-start rounded-md bg-surface-sunken p-[3px]",
+                wide && "w-full",
+              )
             : "flex flex-wrap gap-4"
         }
       >
@@ -53,12 +77,20 @@ export function RadioGroup<V extends string>({
             <Radio.Root
               key={option.value}
               value={option.value}
+              title={option.icon === undefined || labelled ? undefined : option.label}
               className={clsx(
-                "h-6 rounded-sm border border-transparent px-2 text-sm whitespace-nowrap text-muted",
-                "data-checked:border-border-default data-checked:bg-surface data-checked:font-medium data-checked:text-text",
+                "inline-flex items-center justify-center h-[calc(var(--spacing-control)-7px)] rounded-sm px-[11px] text-sm whitespace-nowrap text-muted hover:text-text",
+                "data-checked:bg-surface data-checked:font-medium data-checked:text-text",
               )}
             >
-              {option.label}
+              {option.icon === undefined ? (
+                option.label
+              ) : (
+                <>
+                  <Icon icon={option.icon} name="option" />
+                  <span className={labelled ? "ml-1.5" : "sr-only"}>{option.label}</span>
+                </>
+              )}
             </Radio.Root>
           ) : (
             <label
@@ -67,7 +99,7 @@ export function RadioGroup<V extends string>({
             >
               <Radio.Root
                 value={option.value}
-                className="flex size-4 items-center justify-center rounded-full border border-border-strong bg-surface data-checked:border-accent"
+                className="flex size-[17px] items-center justify-center rounded-full border border-border-strong bg-surface data-checked:border-accent"
               >
                 <Radio.Indicator className="size-2 rounded-full bg-accent data-unchecked:hidden" />
               </Radio.Root>

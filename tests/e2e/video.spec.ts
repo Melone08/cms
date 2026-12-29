@@ -126,7 +126,7 @@ test("AC-FIELD-21 Video puts a video in the text, from the keyboard too", async 
 
   await button.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Video" });
+  const dialog = page.getByRole("dialog", { name: "Insert video" });
   await expect(dialog.getByRole("textbox", { name: "Video link" })).toBeFocused();
   await page.keyboard.insertText(URL);
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("Launch day");

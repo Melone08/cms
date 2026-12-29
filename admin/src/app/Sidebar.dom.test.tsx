@@ -14,7 +14,7 @@ afterEach(() => {
   cleanup();
 });
 
-test("the site switcher's group initials are text hidden from assistive technology", () => {
+test("the first row names the site and opens it in a new tab", () => {
   const session = createSessionStore({
     user: {
       id: "u-ada",
@@ -39,12 +39,15 @@ test("the site switcher's group initials are text hidden from assistive technolo
   });
   render(
     <FormProviders session={session}>
-      <Sidebar />
+      <Sidebar open={false} onOpenChange={() => {}} menuButton={{ current: null }} />
     </FormProviders>,
   );
 
   const switcher = screen.getByRole("button", {
     name: t("nav.switchSite", { group: "Oxleaf Demo", site: "English" }),
   });
-  expect(within(switcher).getByText("OD").getAttribute("aria-hidden")).toBe("true");
+  expect(within(switcher).getByText("English")).toBeTruthy();
+  const link = screen.getByRole("link", { name: t("nav.viewSite") });
+  expect(link.getAttribute("href")).toBe("http://localhost:8000/");
+  expect(link.getAttribute("target")).toBe("_blank");
 });

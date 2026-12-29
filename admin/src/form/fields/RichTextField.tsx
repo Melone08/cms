@@ -1,5 +1,7 @@
+import { TriangleAlert } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { pickLabel, t, useLanguage } from "../../i18n";
+import { Notice } from "../../ui/Notice";
 import { AssetPicker } from "../asset/AssetPicker";
 import { assetSummaryOf } from "../refs";
 import type { ImageThumbnail } from "../../richtext/extensions";
@@ -74,10 +76,14 @@ export function RichTextField(props: FieldProps) {
       <div
         id={props.id}
         tabIndex={-1}
-        className="flex flex-col gap-2 rounded-md border border-border-default px-3 py-2 text-base text-text"
+        className="flex flex-col rounded-md border border-border-strong bg-surface-sunken text-md text-muted"
       >
-        <p className="text-sm text-muted">{t("richtext.unsupported")}</p>
-        <PlainText value={value} />
+        <Notice tone="warning" icon={TriangleAlert}>
+          {t("richtext.unsupported")}
+        </Notice>
+        <div className="flex flex-col gap-3 p-5 empty:hidden max-md:p-3.5">
+          <PlainText value={value} />
+        </div>
       </div>
     );
   }

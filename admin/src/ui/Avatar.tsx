@@ -16,18 +16,26 @@ export function initials(name: string): string {
 }
 
 /**
- * A person's initials in a 28 px circle: in the accent for the signed-in user, neutral for anyone
+ * A person's initials in a 32 px circle: in the accent for the signed-in user, neutral for anyone
  * else (admin-visual.md 4.1). Hidden from assistive technology: the name stands beside it.
  */
-export function Avatar({ name, current }: { name: string; current: boolean }) {
+export function Avatar({
+  name,
+  current,
+  large = false,
+}: {
+  name: string;
+  current: boolean;
+  /** 44 px, on one's own account. */
+  large?: boolean;
+}) {
   return (
     <span
       aria-hidden="true"
       className={clsx(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
-        current
-          ? "border-accent bg-accent-subtle text-accent"
-          : "border-border-default bg-surface-sunken text-muted",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold",
+        large ? "size-11 text-sm" : "size-8 text-xs",
+        current ? "bg-accent-subtle text-accent" : "bg-surface-sunken text-body",
       )}
     >
       {initials(name)}

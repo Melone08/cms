@@ -124,7 +124,7 @@ test("AC-TRASH-01 the trash lists the two seeded items newest first", async ({ p
   await openTrash(page);
 
   await expect(
-    page.getByText("Items in the trash are removed permanently 30 days after they were deleted.", {
+    page.getByText("Items are permanently removed 30 days after deletion.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -144,7 +144,7 @@ test("AC-TRASH-01 the trash lists the two seeded items newest first", async ({ p
     "Asset",
     "All site groups",
     "Ada Admin",
-    "20 Nov 2026, 11:00",
+    "20 Nov, 11:00",
     "18 days",
   ]);
   expect(await rowCells(bodyRows(page).nth(1))).toEqual([
@@ -152,7 +152,7 @@ test("AC-TRASH-01 the trash lists the two seeded items newest first", async ({ p
     "Article",
     "Oxleaf Demo",
     "Paula Publisher",
-    "12 Nov 2026, 11:00",
+    "12 Nov, 11:00",
     "10 days",
   ]);
 });
@@ -193,7 +193,7 @@ test("AC-TRASH-02 a deleted page leaves the site and the tree and lands in the t
     "Page",
     "Oxleaf Demo",
     "Paula Publisher",
-    "1 Dec 2026, 13:00",
+    "Today, 13:00",
     "30 days",
   ]);
 });
@@ -338,10 +338,11 @@ test("AC-TRASH-07 an agent trashes and restores but never empties the trash", as
   for (const box of await boxes.all()) await box.check();
   for (const box of await boxes.all()) await expect(box).toBeChecked();
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  const field = dialog.getByRole("textbox", { name: "Token" });
+  const copy = page.getByRole("dialog", { name: "Copy your token" });
+  const field = copy.getByRole("textbox", { name: "Token" });
   await expect(field).toHaveValue(/^oxl_/);
   const secret = await field.inputValue();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await copy.getByRole("button", { name: "Done" }).click();
 
   const bot = agent(secret, baseURL ?? "");
   const dispatchedBefore = (await actions(request)).length;
@@ -358,7 +359,7 @@ test("AC-TRASH-07 an agent trashes and restores but never empties the trash", as
   await openTrash(page);
   const row = rowOf(page, "Generated article 05");
   await expect(row).toHaveCount(1);
-  expect((await rowCells(row))[3]).toContain("Cleanup bot (Ada Admin)");
+  expect((await rowCells(row))[3]).toBe("Cleanup botAgentAda Admin");
 
   const restored = await bot.call("RestoreLeaf", { leaf: ids["leaf.generated05"] });
   expect(restored.isError, JSON.stringify(restored.error)).toBe(false);
@@ -443,7 +444,8 @@ test("AC-TRASH-12 a restored asset gets its folder, its alt text and its URL bac
   expect(url).toMatch(/^https?:\/\//);
   expect((await request.get(url)).status()).toBe(200);
 
-  await page.getByRole("button", { name: "Delete asset" }).click();
+  await page.getByRole("button", { name: "Actions for unused-banner.webp" }).click();
+  await page.getByRole("menuitem", { name: "Delete asset" }).click();
   await page
     .getByRole("alertdialog", { name: "Move unused-banner.webp to the trash?" })
     .getByRole("button", { name: "Move to trash" })
@@ -472,17 +474,14 @@ test("AC-TRASH-13 Empty trash removes every item after a confirmation", async ({
   await page.getByRole("button", { name: "Empty trash" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Empty the trash?" });
   await expect(dialog).toContainText(
-    "2 items are removed permanently, with their files and revisions. This can't be undone.",
+    "All 2 items, their files and revision histories will be permanently removed. This can't be undone.",
   );
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Empty trash" }).click();
 
   await expect(toast(page, "Trash emptied")).toBeVisible();
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("paragraph")
-      .filter({ hasText: /^The trash is empty\.$/ }),
+    page.getByRole("main").getByRole("heading", { name: "The trash is empty" }),
   ).toBeVisible();
   await expect(table(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Empty trash" })).toBeDisabled();
@@ -555,6 +554,7 @@ test("AC-TRASH-16 a child in the trash waits for its parent's restore", async ({
   const restoreChild = page.getByRole("button", { name: "Restore Child" });
   await expect(restoreChild).toBeDisabled();
   await expect(restoreChild).toHaveAccessibleDescription("Restore Long page first.");
+  await expect(rowOf(page, "Child").getByText("Restore Long page first.").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Restore Long page" }).click();
   await expect(toast(page, "Long page restored")).toBeVisible();
@@ -613,7 +613,7 @@ test("AC-TRASH-19 Empty trash counts the whole trash, whatever the filters show"
   page,
 }) => {
   const removed =
-    "2 items are removed permanently, with their files and revisions. This can't be undone.";
+    "All 2 items, their files and revision histories will be permanently removed. This can't be undone.";
   const empty = page.getByRole("button", { name: "Empty trash" });
   const dialog = page.getByRole("alertdialog", { name: "Empty the trash?" });
   await loginAs(page, "ada");
@@ -644,10 +644,7 @@ test("AC-TRASH-19 Empty trash counts the whole trash, whatever the filters show"
   await expect(toast(page, "Old promo restored")).toBeVisible();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("paragraph")
-      .filter({ hasText: /^The trash is empty\.$/ }),
+    page.getByRole("main").getByRole("heading", { name: "The trash is empty" }),
   ).toBeVisible();
   await expect(empty).toBeDisabled();
   await expect(empty).toHaveAccessibleDescription("The trash is empty.");
@@ -656,7 +653,7 @@ test("AC-TRASH-19 Empty trash counts the whole trash, whatever the filters show"
 /**
  * Opens the command palette with Mod+K, types a query and waits until the search has answered
  * successfully: the listbox is no longer busy and the palette shows no alert. A failed search ends
- * the busy state too, with the alert "Search is unavailable. Try again.", and lists no content.
+ * the busy state too, with the alert "Search is unavailable.", and lists no content.
  */
 async function paletteSearch(page: Page, query: string): Promise<Locator> {
   await page.keyboard.press("ControlOrMeta+K");
@@ -724,7 +721,7 @@ test("AC-TRASH-14 a trashed leaf is absent from the palette, the pickers, the pa
     .getByRole("group", { name: "Related articles", exact: true })
     .getByRole("button", { name: "Add article" })
     .click();
-  const picker = page.getByRole("dialog", { name: "Choose article" });
+  const picker = page.getByRole("dialog", { name: "Add articles" });
   const unfiltered = picker.getByRole("option", { name: "Generated article 01" });
   await expect(unfiltered).toBeVisible();
   await picker.getByRole("searchbox", { name: "Search" }).fill("old");

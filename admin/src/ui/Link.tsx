@@ -7,13 +7,19 @@ export function Link({
   to,
   children,
   className,
+  plain = false,
   ...rest
-}: { to: string; children: ReactNode } & AnchorHTMLAttributes<HTMLAnchorElement>) {
+}: {
+  to: string;
+  children: ReactNode;
+  /** Without the look of a link in a text: a link that looks like a button. */
+  plain?: boolean;
+} & AnchorHTMLAttributes<HTMLAnchorElement>) {
   const RouterLink = useAdminRouter().Link;
   return (
     <RouterLink
       to={to}
-      className={clsx("text-accent underline-offset-2 hover:underline", className)}
+      className={clsx(!plain && "text-accent underline-offset-2 hover:underline", className)}
       {...rest}
     >
       {children}

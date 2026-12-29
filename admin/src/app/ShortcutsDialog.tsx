@@ -1,20 +1,38 @@
-// The "Keyboard shortcuts" dialog: the shortcut map in the platform's form ("⌘K" or "Ctrl K").
+// The "Keyboard shortcuts" dialog: the shortcut map by where a shortcut works, in the platform's form ("⌘K" or "Ctrl K").
 
+import { clsx } from "clsx";
 import { t, type MessageKey } from "../i18n";
 import { shortcutText, type KeyNames } from "../lib/shortcuts";
 import { Dialog } from "../ui/Dialog";
+import { Kbd } from "../ui/Kbd";
 
-/** One row of the map: the keys, or a fixed text such as "?", and what they do. */
-const ROWS: readonly { keys: readonly string[] | string; action: MessageKey }[] = [
-  { keys: ["mod", "k"], action: "shortcuts.palette" },
-  { keys: "?", action: "shortcuts.help" },
-  { keys: "escape", action: "shortcuts.close" },
-  { keys: ["mod", "s"], action: "shortcuts.save" },
-  { keys: ["mod", "enter"], action: "shortcuts.createSelect" },
-  { keys: ["mod", "enter"], action: "shortcuts.newTab" },
-  { keys: ["mod", "alt", "p"], action: "shortcuts.preview" },
-  { keys: ["mod", "b"], action: "shortcuts.bold" },
-  { keys: ["mod", "i"], action: "shortcuts.italic" },
+/** The groups of the map; a row has its keys, or a fixed text such as "?", and what they do. */
+const GROUPS: readonly {
+  heading: MessageKey;
+  rows: readonly { keys: readonly string[] | string; action: MessageKey }[];
+}[] = [
+  {
+    heading: "shortcuts.group.everywhere",
+    rows: [
+      { keys: ["mod", "k"], action: "shortcuts.palette" },
+      { keys: "?", action: "shortcuts.help" },
+      { keys: "escape", action: "shortcuts.close" },
+    ],
+  },
+  {
+    heading: "shortcuts.group.form",
+    rows: [
+      { keys: ["mod", "s"], action: "shortcuts.save" },
+      { keys: ["mod", "enter"], action: "shortcuts.createSelect" },
+      { keys: ["mod", "alt", "p"], action: "shortcuts.preview" },
+      { keys: ["mod", "b"], action: "shortcuts.bold" },
+      { keys: ["mod", "i"], action: "shortcuts.italic" },
+    ],
+  },
+  {
+    heading: "shortcuts.group.search",
+    rows: [{ keys: ["mod", "enter"], action: "shortcuts.newTab" }],
+  },
 ];
 
 export interface ShortcutsDialogProps {
@@ -43,28 +61,30 @@ export default function ShortcutsDialog({ open, onClose, finalFocus }: Shortcuts
       }}
       title={t("nav.shortcuts")}
       finalFocus={finalFocus}
-      size="lg"
+      size="wide"
+      closeButton
     >
-      <table className="w-full text-base">
-        <thead className="sr-only">
-          <tr>
-            <th scope="col">{t("shortcuts.col.keys")}</th>
-            <th scope="col">{t("shortcuts.col.action")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ROWS.map((row) => (
-            <tr key={row.action} className="border-b border-border-default last:border-b-0">
-              <td className="py-1.5 pr-4 whitespace-nowrap">
-                <kbd className="rounded-sm border border-border-default bg-surface-sunken px-1.5 py-0.5 text-sm">
-                  {keysOf(row.keys)}
-                </kbd>
-              </td>
-              <td className="py-1.5 text-text">{t(row.action)}</td>
+      {GROUPS.map((group, index) => (
+        <table key={group.heading} className={clsx("w-full text-base", index > 0 && "mt-4.5")}>
+          <caption className="pb-2 text-left font-semibold text-text">{t(group.heading)}</caption>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">{t("shortcuts.col.action")}</th>
+              <th scope="col">{t("shortcuts.col.keys")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {group.rows.map((row) => (
+              <tr key={row.action} className="border-t border-border-default">
+                <td className="py-2.75 pr-3.5 text-body">{t(row.action)}</td>
+                <td className="py-2.75 text-right">
+                  <Kbd>{keysOf(row.keys)}</Kbd>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
     </Dialog>
   );
 }

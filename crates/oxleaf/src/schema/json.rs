@@ -415,21 +415,22 @@ fn section(value: &Value, at: &str) -> Result<PanelSection> {
 }
 
 fn panel(value: &Value, at: &str) -> Result<PanelDef> {
-    let mut object = Object::new(
-        value,
-        at,
-        &[
-            "handle",
-            "kind",
-            "label",
-            "from",
-            "content_type",
-            "sort",
-            "columns",
-            "exclude",
-            "leaf",
-        ],
-    )?;
+    let mut members = vec![
+        "handle",
+        "kind",
+        "label",
+        "from",
+        "content_type",
+        "sort",
+        "columns",
+        "exclude",
+        "leaf",
+    ];
+    let has_icon = value.get("icon").is_some();
+    if has_icon {
+        members.push("icon");
+    }
+    let mut object = Object::new(value, at, &members)?;
     let handle = object.string("handle")?;
     let kind = object.string("kind")?;
     Ok(PanelDef {
@@ -443,6 +444,11 @@ fn panel(value: &Value, at: &str) -> Result<PanelDef> {
         columns: object.strings("columns")?,
         exclude: object.strings("exclude")?,
         leaf: object.optional_string("leaf")?,
+        icon: if has_icon {
+            Some(object.string("icon")?)
+        } else {
+            None
+        },
     })
 }
 

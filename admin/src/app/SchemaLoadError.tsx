@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
-import { t } from "../i18n";
-import { Button } from "../ui/Button";
+import { LoadError } from "./LoadError";
 
 /**
  * The load error in place of every signed-in screen while the schema description was never read
@@ -20,19 +19,12 @@ export function SchemaLoadError({ read }: { read: () => Promise<(() => void) | n
     show();
   };
   return (
-    <div role="alert" className="flex max-w-xl flex-col items-start gap-3">
-      <p className="text-base text-text">{t("error.load")}</p>
-      {/* Not `busy`, which disables the button: a disabled button loses the keyboard focus. */}
-      <Button
-        ref={button}
-        aria-busy={busy ? true : undefined}
-        className="aria-busy:opacity-50"
-        onClick={() => {
-          if (!busy) void retry();
-        }}
-      >
-        {t("common.tryAgain")}
-      </Button>
-    </div>
+    <LoadError
+      busy={busy}
+      buttonRef={button}
+      onRetry={() => {
+        void retry();
+      }}
+    />
   );
 }
