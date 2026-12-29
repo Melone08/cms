@@ -1,7 +1,14 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { clsx } from "clsx";
 import { X } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { t } from "../i18n";
 import { buttonClass } from "./Button";
 import { Icon } from "./Icon";
@@ -59,8 +66,19 @@ interface DialogProps {
 }
 
 /**
+ * What a dialog shows, held as it was from the moment it closes: its caller may already have let go
+ * of what it was about, while the slide-over still slides out.
+ */
+const Held = memo(
+  function Held({ children }: { closing: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_before, after) => after.closing,
+);
+
+/**
  * A modal dialog with a title; `children` is its content and actions. `variant` `sheet` slides in
- * from the right edge (a slide-over) and is stacked over an open dialog: its title stays above what
+ * from the right edge (a slide-over), out again when it closes, and is stacked over an open dialog: its title stays above what
  * scrolls. With `fit` the content gets the height that is left, so that a list in it scrolls and the
  * dialog does not. `onOpenChange` gets why it
  * closes; focus moves to `initialFocus` on open and to `finalFocus` on close. `onKeyDown` is the
@@ -91,13 +109,24 @@ function Mounted({
   children,
 }: DialogProps) {
   const sheet = variant === "sheet";
+  // A slide-over that mounts for its first opening mounts closed and opens right after: only a change
+  // of `open` gives the slide a place to start from.
+  const [ready, setReady] = useState(!sheet);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setReady(true);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const heading = (
     <Base.Title
       className={
         titleHidden ? "sr-only" : clsx("text-dialog font-semibold", closeButton && "pr-12")
       }
     >
-      {title}
+      <Held closing={!open}>{title}</Held>
     </Base.Title>
   );
   const close = closeButton ? (
@@ -110,7 +139,7 @@ function Mounted({
   ) : null;
   return (
     <Base.Root
-      open={open}
+      open={open && ready}
       onOpenChange={(next, details) => {
         onOpenChange(next, reasonOf(details));
       }}
@@ -118,7 +147,14 @@ function Mounted({
       <Base.Portal>
         {/* Base UI leaves out the backdrop of a nested dialog; this one keeps the dialog beneath out
             of reach, and a press on it asks this dialog to close. */}
-        <Base.Backdrop forceRender className="fixed inset-0 z-40 bg-overlay" />
+        <Base.Backdrop
+          forceRender
+          className={clsx(
+            "fixed inset-0 z-40 bg-overlay",
+            sheet &&
+              "transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-starting-style:opacity-0",
+          )}
+        />
         {/* `data-modal` tells the screens' window shortcuts that a dialog is open (lib/shortcuts). */}
         <Base.Popup
           data-modal=""
@@ -133,7 +169,7 @@ function Mounted({
           className={clsx(
             "z-40 flex flex-col border-border-default bg-surface-raised text-text shadow-modal",
             sheet
-              ? "fixed top-0 right-0 h-full w-full max-w-[505px] border-l"
+              ? "fixed top-0 right-0 h-full w-full max-w-[505px] border-l transition-transform duration-(--duration-slow) ease-standard data-ending-style:translate-x-full data-starting-style:translate-x-full"
               : clsx(
                   "fixed top-[45%] left-1/2 max-h-[85vh] w-full -translate-x-1/2 -translate-y-1/2 border",
                   size !== "palette" && clsx("scroll-pb-24 overflow-y-auto p-6", DIALOG_SHEET),
@@ -174,7 +210,7 @@ function Mounted({
                   )
             }
           >
-            {children}
+            <Held closing={!open}>{children}</Held>
           </div>
         </Base.Popup>
       </Base.Portal>

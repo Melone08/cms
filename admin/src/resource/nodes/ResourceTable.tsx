@@ -290,20 +290,33 @@ function barFilters(filters: readonly FilterJson[]): FilterJson[] {
 
 /** The filters, and on a phone the sort, as a draft that "Apply filters" applies. */
 function FilterSheet({
+  open,
   title,
   slideOver,
-  filters,
-  query,
-  columns,
-  sort,
-  filtered: isFiltered,
-  control,
-  onApply,
-  onClear,
   onClose,
+  ...form
 }: {
+  open: boolean;
   title: string;
   slideOver: boolean;
+  onClose: () => void;
+} & FilterFormProps) {
+  return (
+    <Dialog
+      open={open}
+      closeButton
+      title={title}
+      variant={slideOver ? "sheet" : "center"}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <FilterForm {...form} />
+    </Dialog>
+  );
+}
+
+interface FilterFormProps {
   filters: readonly FilterJson[];
   query: Readonly<Record<string, string>>;
   columns: readonly SortColumn[];
@@ -316,45 +329,46 @@ function FilterSheet({
   ) => ReactNode;
   onApply: (draft: Record<string, string>, sort: ListSort | null) => void;
   onClear: () => void;
-  onClose: () => void;
-}) {
+}
+
+/** The draft of the filters; it starts from the query each time the sheet opens. */
+function FilterForm({
+  filters,
+  query,
+  columns,
+  sort,
+  filtered: isFiltered,
+  control,
+  onApply,
+  onClear,
+}: FilterFormProps) {
   const [draft, setDraft] = useState<Record<string, string>>({ ...query });
   const [order, setOrder] = useState(sort);
   return (
-    <Dialog
-      open
-      closeButton
-      title={title}
-      variant={slideOver ? "sheet" : "center"}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+    <form
+      className="flex min-h-full flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onApply(draft, order);
       }}
     >
-      <form
-        className="flex min-h-full flex-col gap-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onApply(draft, order);
-        }}
-      >
-        {filters.map((filter) => (
-          <div key={filter.key}>
-            {control(filter, draft, (value) => {
-              setDraft((current) => ({ ...current, [filter.key]: value }));
-            })}
-          </div>
-        ))}
-        {order === null || columns.length === 0 ? null : (
-          <SortFields columns={columns} sort={order} onChange={setOrder} />
-        )}
-        <DialogActions>
-          {isFiltered ? <Button onClick={onClear}>{t("list.clearFilters")}</Button> : null}
-          <Button type="submit" variant="primary">
-            {t("list.applyFilters")}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
+      {filters.map((filter) => (
+        <div key={filter.key}>
+          {control(filter, draft, (value) => {
+            setDraft((current) => ({ ...current, [filter.key]: value }));
+          })}
+        </div>
+      ))}
+      {order === null || columns.length === 0 ? null : (
+        <SortFields columns={columns} sort={order} onChange={setOrder} />
+      )}
+      <DialogActions>
+        {isFiltered ? <Button onClick={onClear}>{t("list.clearFilters")}</Button> : null}
+        <Button type="submit" variant="primary">
+          {t("list.applyFilters")}
+        </Button>
+      </DialogActions>
+    </form>
   );
 }
 
@@ -1158,40 +1172,39 @@ export function ResourceTable(props: ResourceTableProps) {
           }}
         />
       )}
-      {!filtering ? null : (
-        <FilterSheet
-          title={sheetTitle}
-          slideOver={!compact}
-          filters={inSheet}
-          query={query}
-          columns={sortColumns}
-          sort={
-            table.sort === null
-              ? null
-              : { column: sorted.replace(/^-/, ""), descending: sorted.startsWith("-") }
+      <FilterSheet
+        open={filtering}
+        title={sheetTitle}
+        slideOver={!compact}
+        filters={inSheet}
+        query={query}
+        columns={sortColumns}
+        sort={
+          table.sort === null
+            ? null
+            : { column: sorted.replace(/^-/, ""), descending: sorted.startsWith("-") }
+        }
+        filtered={isFiltered}
+        control={(filter, draft, set) => filterControl(filter, draft, set, true)}
+        onClose={() => {
+          setFiltering(false);
+        }}
+        onClear={() => {
+          setFiltering(false);
+          clear();
+        }}
+        onApply={(draft, order) => {
+          setFiltering(false);
+          // Over the query as it is now: a search typed just before stays.
+          const next = withoutPage(query);
+          for (const { key } of inSheet) next[key] = draft[key] ?? "";
+          if (order !== null && sortColumns.length > 0) {
+            const key = `${order.descending ? "-" : ""}${order.column}`;
+            if (key !== sorted) next["sort"] = key;
           }
-          filtered={isFiltered}
-          control={(filter, draft, set) => filterControl(filter, draft, set, true)}
-          onClose={() => {
-            setFiltering(false);
-          }}
-          onClear={() => {
-            setFiltering(false);
-            clear();
-          }}
-          onApply={(draft, order) => {
-            setFiltering(false);
-            // Over the query as it is now: a search typed just before stays.
-            const next = withoutPage(query);
-            for (const { key } of inSheet) next[key] = draft[key] ?? "";
-            if (order !== null && sortColumns.length > 0) {
-              const key = `${order.descending ? "-" : ""}${order.column}`;
-              if (key !== sorted) next["sort"] = key;
-            }
-            change(next);
-          }}
-        />
-      )}
+          change(next);
+        }}
+      />
     </div>
   );
 }

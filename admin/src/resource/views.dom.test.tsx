@@ -328,7 +328,7 @@ test("AC-AVIEW-10 radio and date filters keep instants in the URL", async () => 
   await user.click(screen.getByRole("radio", { name: "Active" }));
   // The dates are in the sheet of filters, as a draft until it is applied.
   await user.click(screen.getByRole("button", { name: "Filters" }));
-  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-27" } });
+  fireEvent.change(await screen.findByLabelText("From"), { target: { value: "2026-11-27" } });
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-28" } });
   expect(router.navigations).toHaveLength(1);
   await user.click(screen.getByRole("button", { name: "Apply filters" }));
@@ -346,7 +346,7 @@ test("AC-AVIEW-10 radio and date filters keep instants in the URL", async () => 
     query: Object.fromEntries(url.searchParams.entries()),
   });
   await user.click(screen.getByRole("button", { name: "Filters, 2 active" }));
-  expect(screen.getByLabelText<HTMLInputElement>("To").value).toBe("2026-11-28");
+  expect((await screen.findByLabelText<HTMLInputElement>("To")).value).toBe("2026-11-28");
 });
 
 test("AC-AVIEW-11 a combobox filter queries its read after 250 ms", async () => {

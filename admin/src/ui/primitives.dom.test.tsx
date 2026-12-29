@@ -83,7 +83,8 @@ test.each(["Probe menu", "Probe popover"])("the %s of a dialog opens above it", 
       </Dialog>
     </>,
   );
-  await userEvent.setup().click(screen.getByRole("button", { name }));
+  // A slide-over opens a frame after it mounts.
+  await userEvent.setup().click(await screen.findByRole("button", { name }));
   const first = await screen.findByText("First");
   await waitFor(() => {
     const { left, top, width, height } = first.getBoundingClientRect();
