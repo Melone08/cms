@@ -430,7 +430,7 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
       <ControlContext.Provider value={wiring}>
         <div
           data-field={pathKey}
-          className="flex min-w-0 flex-col gap-1 [&_[role=switch]]:my-1 [&_svg]:shrink-0"
+          className="flex min-w-0 flex-col [&_[role=switch]]:mx-3 [&_[role=switch]]:my-2.5"
         >
           <VisuallyHidden>
             <label id={`${id}-label`} htmlFor={id}>
@@ -438,8 +438,11 @@ function FieldShell({ field, name, path, cell }: FieldShellProps) {
             </label>
           </VisuallyHidden>
           {control}
-          {followMarker}
-          {problems}
+          {followMarker === null ? null : <span className="px-3 pb-2">{followMarker}</span>}
+          {errors.length === 0 ? null : (
+            // The outline of the cell marks the problem; an icon would take the room of its text.
+            <div className="px-3 pb-2 [&_p]:text-xs [&_p>span]:hidden">{problems}</div>
+          )}
         </div>
       </ControlContext.Provider>
     );

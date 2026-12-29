@@ -16,12 +16,14 @@ import { ArrowDown, ArrowUp, Copy, Trash2 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { groupOf, type GroupDescription, stringOption } from "../../data/schema";
 import { pickLabel, t, useLanguage } from "../../i18n";
+import { equal } from "../../lib/equal";
 import { focusWhenPresent } from "../../lib/focus";
+import { RAIL, useMediaQuery } from "../../lib/media";
 import type { MenuItem } from "../../ui/Menu";
 import { cloneWithNewUids, insertAt, moveTo, newItem, removeByUid } from "../blocks/ops";
 import { ItemCard } from "../blocks/ItemCard";
 import { AddItemButton, InsideItemContext, ItemListHeader, ToggleAll } from "../blocks/ItemList";
-import { ItemTable, scrollsInDrag, TableRow, withinRows } from "../blocks/ItemTable";
+import { AddRowButton, ItemTable, scrollsInDrag, TableRow, withinRows } from "../blocks/ItemTable";
 import { SortableItem, useReorderAnnouncements } from "../blocks/sortable";
 import { takeExpand, useExpandOnReveal } from "../blocks/reveal";
 import { itemSummary } from "../blocks/summary";
@@ -61,7 +63,8 @@ function itemsOf(value: unknown): StoredItem[] {
  * List of structs: each item a collapsible card with the group's fields, a summary, a drag handle,
  * an actions menu, and "Add {label}" below; the count against the maximum. Writes the items in list
  * order; new and duplicated items get new `_uid`s. A list declared `table` shows its items as the
- * rows of a table instead, always open.
+ * rows of a table instead, always open; a phone has no room for one and shows them as cards, the
+ * first of them open.
  */
 export function ListField(props: FieldProps) {
   useRenderProbe(props.name, "ListField");
@@ -88,7 +91,8 @@ export function ListField(props: FieldProps) {
   });
   const focusItem = useRef<string | null>(null);
   const editable = !props.disabled;
-  const table = props.field.options["table"] === true;
+  const declared = props.field.options["table"] === true;
+  const table = useMediaQuery(RAIL) && declared;
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -154,11 +158,13 @@ export function ListField(props: FieldProps) {
   };
 
   const inside = useContext(InsideItemContext);
-  const isCollapsed = (uid: string) => collapsed[uid] ?? items.length > EXPANDED_UP_TO;
+  const isCollapsed = (uid: string) =>
+    collapsed[uid] ?? (declared ? uid !== items[0]?.["_uid"] : items.length > EXPANDED_UP_TO);
   const maxId = `${props.id}-max`;
+  const AddButton = table ? AddRowButton : AddItemButton;
   const addControl =
     editable && group !== null ? (
-      <AddItemButton
+      <AddButton
         id={addId}
         aria-disabled={atMax ? true : undefined}
         aria-describedby={atMax ? maxId : undefined}
@@ -173,8 +179,26 @@ export function ListField(props: FieldProps) {
         }}
       >
         {t("blocks.addType", { label })}
-      </AddItemButton>
+      </AddButton>
     ) : null;
+
+  // Enter goes down a column, as in a spreadsheet. From the last row it adds one, unless that row
+  // was not filled in yet.
+  const enter = (uid: string, column: string) => {
+    const list = current();
+    const index = list.findIndex((item) => item["_uid"] === uid);
+    const below = list[index + 1];
+    if (below !== undefined) {
+      const path = childPath(childPath(props.path, { uid: below["_uid"] }), { field: column });
+      const input = document.getElementById(controlId(path, idPrefix ?? ""));
+      input?.focus();
+      if (input instanceof HTMLInputElement) input.select();
+      return;
+    }
+    const item = list[index];
+    if (item === undefined || group === null) return;
+    if (!equal({ ...item, _uid: "" }, { ...newItem(group), _uid: "" })) add();
+  };
   const caption = pickLabel(props.field.label, language);
   const rows = items.map((item, index) => {
     const path = childPath(props.path, { uid: item["_uid"] });
@@ -220,7 +244,7 @@ export function ListField(props: FieldProps) {
       : [];
     return (
       <SortableItem key={item["_uid"]} uid={item["_uid"]} disabled={!editable}>
-        {({ nodeRef, style, handle }) =>
+        {({ nodeRef, style, handle, dragging }) =>
           table && group !== null ? (
             <TableRow
               id={props.id}
@@ -228,16 +252,21 @@ export function ListField(props: FieldProps) {
               name={`${props.name}[${String(index)}]`}
               path={path}
               row={index + 1}
+              editable={editable}
               actions={actions}
               handle={handle}
               nodeRef={nodeRef}
               style={style}
+              dragging={dragging}
               handleId={handleIdOf(item["_uid"])}
               menuFinalFocus={menuFinalFocus}
+              onEnter={(column) => {
+                enter(item["_uid"], column);
+              }}
             />
           ) : (
             <ItemCard
-              label={label}
+              label={declared ? t("table.rowNumber", { n: index + 1 }) : label}
               summary={group === null ? "" : itemSummary(item, group)}
               path={path}
               collapsed={folded}
@@ -283,7 +312,7 @@ export function ListField(props: FieldProps) {
             }}
           />
         )}
-        {inside ? addControl : null}
+        {inside && !table ? addControl : null}
       </ItemListHeader>
       <DndContext
         sensors={sensors}
@@ -296,8 +325,14 @@ export function ListField(props: FieldProps) {
           items={items.map((item) => item["_uid"])}
           strategy={verticalListSortingStrategy}
         >
-          {table && group !== null && items.length > 0 ? (
-            <ItemTable id={props.id} caption={caption} group={group} editable={editable}>
+          {table && group !== null && (editable || items.length > 0) ? (
+            <ItemTable
+              id={props.id}
+              caption={caption}
+              group={group}
+              editable={editable}
+              add={addControl}
+            >
               {rows}
             </ItemTable>
           ) : (
@@ -305,7 +340,7 @@ export function ListField(props: FieldProps) {
           )}
         </SortableContext>
       </DndContext>
-      {inside || addControl === null ? null : <div className="flex">{addControl}</div>}
+      {inside || table || addControl === null ? null : <div className="flex">{addControl}</div>}
       {atMax ? (
         <p id={maxId} className="text-sm text-muted">
           {t("blocks.max", { max })}

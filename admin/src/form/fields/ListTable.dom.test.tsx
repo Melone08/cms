@@ -128,9 +128,33 @@ test("a problem shows in its own cell", async () => {
   form.destroy();
 });
 
+test("Enter goes down a column and adds a row after a filled last one", async () => {
+  const form = hoursForm([row(MONDAY, "Mon"), row(TUESDAY, "Tue")]);
+
+  await userEvent.click(screen.getByRole("spinbutton", { name: "Places, row 1" }));
+  await userEvent.keyboard("{Enter}");
+  expect(document.activeElement).toBe(screen.getByRole("spinbutton", { name: "Places, row 2" }));
+  // Its value is selected, as after Tab: typing replaces it.
+  await userEvent.keyboard("9{Enter}");
+  expect(hours(form).map((item) => item["places"])).toEqual([4, 9, null]);
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Day, row 3" }));
+  form.destroy();
+});
+
+test("Enter in a last row that is still empty adds no other", async () => {
+  const form = hoursForm([row(MONDAY, "Mon")]);
+
+  await userEvent.click(screen.getByRole("textbox", { name: "Day, row 1" }));
+  await userEvent.keyboard("{Enter}{Enter}");
+  expect(hours(form)).toHaveLength(2);
+  form.destroy();
+});
+
 test("rows are added, duplicated, moved and removed, up to the maximum", async () => {
   const form = hoursForm([]);
-  expect(screen.queryByRole("table")).toBeNull();
+  // Without rows the table shows what there is to fill in.
+  expect(within(table()).getAllByRole("columnheader")).toHaveLength(8);
+  expect(within(table()).queryByRole("rowheader")).toBeNull();
   const add = screen.getByRole("button", { name: "Add opening hours" });
 
   await userEvent.click(add);

@@ -20,14 +20,23 @@ export function SortableItem({
     nodeRef: (node: HTMLElement | null) => void;
     style: CSSProperties;
     handle: DragHandle | null;
+    dragging: boolean;
   }) => ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
-    useSortable({ id: uid, disabled });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: uid, disabled });
   return children({
     nodeRef: setNodeRef,
     style: { transform: CSS.Transform.toString(transform), transition },
     handle: disabled ? null : { ref: setActivatorNodeRef, props: { ...attributes, ...listeners } },
+    dragging: isDragging,
   });
 }
 
