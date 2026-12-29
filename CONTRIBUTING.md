@@ -41,7 +41,7 @@ themselves.
   (`fix/…`, `feature/…` or `chore/…`), and open your pull request against `main`.
 - A pull request lands with a merge commit once CI is green and a maintainer has approved it. Only
   the maintainers merge.
-- Releases are [SemVer](https://semver.org) tags on `main`: `v0.1.0-beta.3`, then
+- Releases are [SemVer](https://semver.org) tags on `main`: `v0.1.0-beta.4`, then
   `v0.1.0`. The crates and the npm packages share one version. The section of a version in
   [CHANGELOG.md](CHANGELOG.md) becomes its release notes.
 

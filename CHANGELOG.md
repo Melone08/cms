@@ -4,13 +4,13 @@ What changes for people who use Oxleaf, newest first. The crates and the npm pac
 version. The notes of the alpha versions are on
 [GitHub](https://github.com/oxleaf/cms/releases).
 
-## Unreleased
+## 0.1.0-beta.4
 
-The admin has a new look and now works on a phone and a tablet.
+This beta gives the admin a new look and makes it work on a phone and a tablet.
 
 ### Upgrading from 0.1.0-beta.3
 
-- There are no database migrations, and your code needs no changes.
+- Set `oxleaf = "=0.1.0-beta.4"` and use `0.1.0-beta.4` for `@oxleaf/core` and your Vue or React adapter. There are no database migrations, and your code needs no changes.
 - Check `APP_NAME` in your environment. The sign-in screen, invitations and password mails now show that name instead of "Oxleaf". Without a name of your own they still say "Oxleaf" ([#107](https://github.com/oxleaf/cms/pull/107)).
 - Fields you declared with `width = "half"` now share a row where the form is wide enough. Before, the admin ignored that option ([#107](https://github.com/oxleaf/cms/pull/107)).
 
@@ -25,9 +25,8 @@ The admin has a new look and now works on a phone and a tablet.
 - Sort the asset library by date, name or size, and undo moving files or putting them in the trash ([#107](https://github.com/oxleaf/cms/pull/107)).
 - A list of short rows, such as opening hours, can be edited as a table: add `table` to the field, as in `#[field(table, max = 50)]`. Enter goes to the row below and adds one at the end; on a phone the rows are cards. Stored values stay the same and there is no migration ([#85](https://github.com/oxleaf/cms/pull/85), [#107](https://github.com/oxleaf/cms/pull/107)).
 - When an item cannot be restored from the trash because its path is taken, the message names the item, the path and the site ([#107](https://github.com/oxleaf/cms/pull/107)).
-- A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error.
-- The trash uses the title from your last used site, falling back to the first site's title when
-  there is none.
+- A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error ([#104](https://github.com/oxleaf/cms/pull/104)).
+- The trash uses the title from your last used site, falling back to the first site's title when there is none ([#105](https://github.com/oxleaf/cms/pull/105)).
 
 ### For developers
 
@@ -36,6 +35,8 @@ The admin has a new look and now works on a phone and a tablet.
 ### Permissions
 
 - Someone who may only translate can save part of a field group over the CLI or MCP. Before, Oxleaf refused the save when it left out the group's shared fields ([#107](https://github.com/oxleaf/cms/pull/107)).
+
+[All changes since beta.3](https://github.com/oxleaf/cms/compare/v0.1.0-beta.3...v0.1.0-beta.4)
 
 ## 0.1.0-beta.3
 

@@ -1,7 +1,7 @@
 # Roadmap
 
 Oxleaf is in public beta, and [oxleaf.dev](https://oxleaf.dev) runs on it. The latest release is
-`0.1.0-beta.3`. This page sums up what the beta contains, what comes after it and the order in which
+`0.1.0-beta.4`. This page sums up what the beta contains, what comes after it and the order in which
 it was built. It describes the plan, not dates.
 
 ## The beta
@@ -12,7 +12,8 @@ it was built. It describes the plan, not dates.
 - Drafts, revisions, publishing and scheduled publishing.
 - Multilingual content and multisite, with site groups. A site can follow another site of its
   group: new blocks and edits arrive there as a draft, and translations and local changes stay.
-- An admin in English and Dutch, with live preview beside the form.
+- An admin in English and Dutch, on a desktop, a tablet and a phone, with live preview, a light and a
+  dark theme, and a table editor for repeatable rows.
 - Site renderers: Inertia Vue, Inertia React and minijinja views. Starter kits for Vue and React,
   and `npm create oxleaf` to start a site with one command.
 - Built in: rich text, an asset library with image transforms, links to pages, anchors and assets,
@@ -34,8 +35,6 @@ it was built. It describes the plan, not dates.
   itself, so no extension code runs in the browser.
 - A small site scales to zero on Laravel Cloud: it sleeps while nobody visits, and scheduled
   content still goes live on time. Public pages set no session cookie.
-
-**Built since:** a table editor for repeatable rows.
 
 **After the beta:** fields for colours, countries and prices, two-step verification for the admin
 with an authenticator app, developer guides and a documentation site, forms with spam protection,
