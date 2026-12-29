@@ -213,6 +213,7 @@ async fn localize_trash_rows(cx: &LoadCx, rows: &mut Value) -> Result<(), Error>
             .get("titles")
             .and_then(|titles| titles.get(site))
             .and_then(Value::as_str)
+            .filter(|title| !title.is_empty())
             .map(str::to_owned);
         if let Some(title) = title {
             item["label"] = Value::String(title);

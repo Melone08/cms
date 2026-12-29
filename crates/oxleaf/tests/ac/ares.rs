@@ -6,6 +6,7 @@ use oxleaf::testing::{BootFailure, Fixture, TestApp};
 use serde_json::{Value, json};
 
 use crate::admin_support::{get, id, kind, page, post};
+use crate::publish::save_now;
 use crate::schemas::broken::{self, BrokenWith, Zeta};
 
 /// The boot of the UX fixture with the extension `E`.
@@ -558,11 +559,24 @@ async fn the_trash_uses_the_current_sites_title_and_keeps_the_fallback() {
     let app = TestApp::fixture(Fixture::Ux).await;
     let services = id(&app, "leaf.services");
     let old_promo = id(&app, "leaf.oldPromo");
+    let hello = id(&app, "leaf.helloOxleaf");
 
     app.as_user("ada")
         .dispatch_json("leaf_delete", json!({ "leaf": services }))
         .await
         .expect("ada deletes Services");
+    save_now(
+        &app,
+        "ada",
+        "leaf.helloOxleaf",
+        "demo-nl",
+        json!({ "title": "" }),
+    )
+    .await;
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": hello }))
+        .await
+        .expect("ada deletes Hello Oxleaf");
     let changed = post(
         &app,
         Some("ada"),
@@ -584,6 +598,7 @@ async fn the_trash_uses_the_current_sites_title_and_keeps_the_fallback() {
 
     assert_eq!(row(&services)["label"], "Diensten");
     assert_eq!(row(&old_promo)["label"], "Old promo");
+    assert_eq!(row(&hello)["label"], "Hello Oxleaf");
 
     let described = describe(&app, "ada").await;
     let restore = &resource(&described, "trash")["index"]["row_controls"][0];
