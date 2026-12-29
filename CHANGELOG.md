@@ -9,6 +9,9 @@ version. The notes of the alpha versions are on
 ### Admin
 
 - A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error.
+- The trash uses the title from your last used site, falling back to the first site's title when
+  there is none.
+- A list of short rows, such as opening hours, can be edited as a table: add `table` to the field, as in `#[field(table, max = 50)]`. Stored values stay the same and there is no migration ([#85](https://github.com/oxleaf/cms/pull/85)).
 
 ## 0.1.0-beta.3
 

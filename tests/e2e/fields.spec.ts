@@ -357,7 +357,7 @@ test("AC-FIELD-14 a translator sees shared fields marked and locked", async ({ p
   await expect(page.getByRole("textbox", { name: "Titel" })).toBeEditable();
 });
 
-test("AC-FIELD-23 half fields share a row where the form is wide enough", async ({ page }) => {
+test("AC-FIELD-26 half fields share a row where the form is wide enough", async ({ page }) => {
   await loginAs(page, "ada");
   await openEditor(page, `/admin/sites/demo-en/leaves/${ids["leaf.helloOxleaf"]}`, "Hello Oxleaf");
   const date = page.locator('[data-field="published_at"]');

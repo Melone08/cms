@@ -6,6 +6,7 @@ use oxleaf::testing::{BootFailure, Fixture, TestApp};
 use serde_json::{Value, json};
 
 use crate::admin_support::{get, id, kind, page, post};
+use crate::publish::save_now;
 use crate::schemas::broken::{self, BrokenWith, Zeta};
 
 /// The boot of the UX fixture with the extension `E`.
@@ -551,6 +552,74 @@ async fn empty_trash_counts_the_whole_trash_whatever_the_filters_show() {
     // Only a holder of `trash.empty` sees the button, and only it learns the install-wide count.
     assert_eq!(paula["data"]["rows"]["total"], 2);
     assert_eq!(paula["data"].get("trash_total"), None);
+}
+
+#[laravel::test]
+async fn the_trash_uses_the_current_sites_title_and_keeps_the_fallback() {
+    let app = TestApp::fixture(Fixture::Ux).await;
+    let services = id(&app, "leaf.services");
+    let old_promo = id(&app, "leaf.oldPromo");
+    let hello = id(&app, "leaf.helloOxleaf");
+
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": services }))
+        .await
+        .expect("ada deletes Services");
+    save_now(
+        &app,
+        "ada",
+        "leaf.helloOxleaf",
+        "demo-nl",
+        json!({ "title": "" }),
+    )
+    .await;
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": hello }))
+        .await
+        .expect("ada deletes Hello Oxleaf");
+    let changed = post(
+        &app,
+        Some("ada"),
+        "/admin/api/session/ui-state",
+        json!({ "last_site": "demo-nl" }),
+    )
+    .await;
+    assert_eq!(changed.status, 200, "{}", changed.text());
+
+    let props = screen_props(&app, "ada", "trash", json!({ "params": {}, "query": {} })).await;
+    let rows = props["data"]["rows"]["items"]
+        .as_array()
+        .expect("the trash rows");
+    let row = |id: &str| {
+        rows.iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("no trash row {id}"))
+    };
+
+    assert_eq!(row(&services)["label"], "Diensten");
+    assert_eq!(row(&old_promo)["label"], "Old promo");
+    assert_eq!(row(&hello)["label"], "Hello Oxleaf");
+
+    let described = describe(&app, "ada").await;
+    let restore = &resource(&described, "trash")["index"]["row_controls"][0];
+    assert_eq!(restore["success"]["toast"]["key"], "trash.restored");
+    assert_eq!(
+        restore["success"]["toast"]["args"]["item"],
+        json!({ "row": "label" })
+    );
+
+    let listed = app
+        .as_user("ada")
+        .read_json("trash_list", json!({}))
+        .await
+        .expect("the trash list");
+    let listed_services = listed["items"]
+        .as_array()
+        .expect("the trash list items")
+        .iter()
+        .find(|item| item["id"] == services)
+        .expect("Services in the trash list");
+    assert_eq!(listed_services["label"], "Services");
 }
 
 #[laravel::test]
