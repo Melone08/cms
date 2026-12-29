@@ -91,6 +91,9 @@ const GROUP_TYPES: ReadonlySet<string> = new Set([
   "rich-text",
 ]);
 
+/** The types that hold several labelled controls: their help text introduces these, so it stands above. */
+const INTRODUCED_TYPES: ReadonlySet<string> = new Set(["struct", "embed"]);
+
 /** The DOM id of a field's control; `prefix` tells the controls of a second form apart. */
 export function controlId(path: FieldPath, prefix = ""): string {
   return `${prefix}field-${formatFieldPath(path).replace(/[^A-Za-z0-9_-]/g, "-")}`;
@@ -282,6 +285,7 @@ function FieldShell({ field, name, path }: FieldShellProps) {
   const rows = ROW_TYPES.has(field.type) && field.options["multiple"] === true;
   const alone = useContext(AloneContext) && field.type === "struct";
   const group = GROUP_TYPES.has(field.type);
+  const introduced = INTRODUCED_TYPES.has(field.type);
   // `aria-required` fits an input, not a group of buttons, checkboxes or fields; such a group says
   // it in its description. The rich text editor is a textbox and carries `aria-required` itself.
   const requiredText = field.required && group && field.type !== "rich-text";
@@ -359,6 +363,7 @@ function FieldShell({ field, name, path }: FieldShellProps) {
         ) : null}
       </span>
     );
+  // Below the control, so that two fields beside each other line up when only one has a help text.
   const texts: ReactNode = (
     <>
       {sharedHelp === null ? null : (
@@ -475,8 +480,9 @@ function FieldShell({ field, name, path }: FieldShellProps) {
             {followMarker}
             {counter === null ? null : <span className="ml-auto shrink-0">{counter}</span>}
           </div>
-          {texts}
+          {introduced ? texts : null}
           {control}
+          {introduced ? null : texts}
           {problems}
         </div>
       ) : (
@@ -491,8 +497,8 @@ function FieldShell({ field, name, path }: FieldShellProps) {
             {/* The counter sits at the end of the label's row (admin-visual.md 5, Label). */}
             {counter === null ? null : <span className="ml-auto shrink-0">{counter}</span>}
           </div>
-          {texts}
           {control}
+          {texts}
           {problems}
         </div>
       )}
