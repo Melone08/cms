@@ -1,6 +1,7 @@
 # Publishes a release when a maintainer pushes a tag `v*`; the release-tag ruleset lets only admins
 # create one. The crates go to crates.io and the packages to npm through trusted publishing: both
-# registries trust this workflow by name, so no token is stored anywhere.
+# registries trust this workflow by name, so no token is stored anywhere. The version's section of
+# CHANGELOG.md then becomes the GitHub release.
 #
 # A pull request that changes this file runs the same steps as a dry run, which publishes nothing.
 
@@ -33,6 +34,8 @@ jobs:
     name: Publish
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
     permissions:
       contents: read
       # The registries' trusted publishing reads the workflow's OIDC token.
@@ -60,6 +63,23 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >>"$GITHUB_ENV"
+      # Before anything is published, so a forgotten section stops the release in time.
+      - name: Read the release notes
+        id: notes
+        run: |
+          # A section ends at the next version; a comment in a code block can start with "## " too.
+          notes=$(awk -v heading="## $VERSION" \
+            '$0 == heading { on = 1; next } /^## ([0-9]|Unreleased$)/ { on = 0 } on' CHANGELOG.md)
+          if [ -z "$notes" ]; then
+            echo "CHANGELOG.md has no notes under \"## $VERSION\""
+            exit 1
+          fi
+          delimiter=$(uuidgen)
+          {
+            echo "notes<<$delimiter"
+            echo "$notes"
+            echo "$delimiter"
+          } >>"$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       # The crate embeds the admin bundle, and the packages publish their build output.
       - run: pnpm build
@@ -124,3 +144,31 @@ jobs:
               npm publish "$tarball" --access public --tag "$tag"
             fi
           done
+
+  release:
+    name: GitHub release
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ needs.publish.outputs.notes }}
+        run: |
+          # A rerun keeps the release that is there, with any edits made to it since.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME is there already"
+            exit 0
+          fi
+          flags=()
+          case "$GITHUB_REF_NAME" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          printf '%s\n' "$NOTES" |
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes-file - "${flags[@]}"

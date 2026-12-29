@@ -6,7 +6,7 @@ Third-party skills in this directory, installed with the `skills` CLI and pinned
 `ai-sdk`, `auth-and-authorization`, `database-and-models`, `inertia-frontend`, `queues-and-workflows`,
 `testing-laravel-rust-apps`, `upgrading-laravel-rust`, `validation-and-input` and
 `writing-laravel-rust-apps`, from the Laravel Rust app skeleton, https://github.com/laravel/rust
-(tag v0.5.0, commit 2b82562), under the following license.
+(tag v0.7.0, commit 6f13e0f), under the following license.
 
 The MIT License (MIT)
 

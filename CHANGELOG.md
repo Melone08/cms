@@ -1,0 +1,104 @@
+# Changelog
+
+What changes for people who use Oxleaf, newest first. The crates and the npm packages share one
+version. The notes of the alpha versions are on
+[GitHub](https://github.com/oxleaf/cms/releases).
+
+## Unreleased
+
+### Admin
+
+- A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error.
+- The trash uses the title from your last used site, falling back to the first site's title when
+  there is none.
+- A list of short rows, such as opening hours, can be edited as a table: add `table` to the field, as in `#[field(table, max = 50)]`. Stored values stay the same and there is no migration ([#85](https://github.com/oxleaf/cms/pull/85)).
+
+## 0.1.0-beta.3
+
+This beta moves Oxleaf to Laravel Rust 0.7 and fixes ways to lose edits in the admin.
+
+### Upgrading from 0.1.0-beta.2
+
+- Move your app to Laravel Rust 0.7 first and follow its [upgrade guide](https://github.com/laravel/rust-framework/blob/v0.7.0/docs/upgrade.md) for 0.6.0 and 0.7.0. Then set `oxleaf = "=0.1.0-beta.3"` and use `0.1.0-beta.3` for `@oxleaf/core` and your Vue or React adapter. There are no database migrations in Oxleaf.
+- Check your own models: Laravel Rust 0.6 changed a few plurals, so a model such as `Feedback` or `Medium` reads another table unless you name it.
+- If your environment sets `ASSET_URL`, pages now load their Vite build from it. Upload the build there first, or remove the variable.
+- Do you use `oxleaf-commerce`? Its `0.1.0-alpha.7` needs Laravel Rust 0.5. Wait for its next release and upgrade both together.
+
+### Admin
+
+- Edits no longer disappear or overwrite someone else's. Unsaved role assignments stay when you look at another tab of a user, text typed while a save runs stays, and saving a record that someone changed in the meantime shows the conflict ([#92](https://github.com/oxleaf/cms/pull/92), [#95](https://github.com/oxleaf/cms/pull/95)).
+- While you create an item from a relation field, the picker behind it no longer takes clicks. One click there threw away what you had typed ([#95](https://github.com/oxleaf/cms/pull/95)).
+- Menus and popovers in a dialog, such as the link popover of a rich text field, open above it instead of beneath it ([#95](https://github.com/oxleaf/cms/pull/95)).
+- A dialog stays open while it saves. Leaving halfway could lose a new agent token, which shows only once ([#95](https://github.com/oxleaf/cms/pull/95)).
+- Clearing the slug of a saved page shows an error. Before, the admin said that it was saved, while the page kept its old slug ([#88](https://github.com/oxleaf/cms/pull/88)).
+- When the admin, a picker or the search for a new parent page cannot load, you see the error and "Try again" instead of an empty screen or "Nothing found." ([#89](https://github.com/oxleaf/cms/pull/89), [#91](https://github.com/oxleaf/cms/pull/91), [#92](https://github.com/oxleaf/cms/pull/92)).
+- Pressing Enter while the search for a new parent page or a list filter runs no longer picks something that does not match ([#95](https://github.com/oxleaf/cms/pull/95)).
+- "Save and publish" on a narrow screen closes the preview when something is wrong, so that you see what to correct ([#92](https://github.com/oxleaf/cms/pull/92)).
+- Keyboard focus returns to where you were after "Discard changes?" and after a failed search ([#89](https://github.com/oxleaf/cms/pull/89), [#90](https://github.com/oxleaf/cms/pull/90), [#95](https://github.com/oxleaf/cms/pull/95)).
+
+### Starters
+
+- `npm create oxleaf` shows the current Oxleaf logo, and a new site has it as its favicon. An existing site can take the new [`favicon.svg`](https://github.com/oxleaf/cms/blob/main/docs/brand/favicon.svg) ([#95](https://github.com/oxleaf/cms/pull/95)).
+
+### Framework
+
+- Oxleaf runs on Laravel Rust 0.7.0 ([#96](https://github.com/oxleaf/cms/pull/96)).
+
+[All changes since beta.2](https://github.com/oxleaf/cms/compare/v0.1.0-beta.2...v0.1.0-beta.3)
+
+## 0.1.0-beta.2
+
+This beta lets agents upload assets over MCP and gives editors a video editor in the admin, with videos in rich text.
+
+### Upgrading from 0.1.0-beta.1
+
+- Set `oxleaf = "=0.1.0-beta.2"` and use `0.1.0-beta.2` for `@oxleaf/core` and your Vue or React adapter. There are no database migrations.
+- An agent token that may upload assets now also has the MCP tools `upload_url` and `asset_create`.
+
+### MCP
+
+- An agent with only a token can add an asset, such as the share image of a post: `upload_url` gives a signed URL, the agent sends the file there with one `PUT`, and `asset_create` adds it to the library. The agent needs an HTTP client of its own for the `PUT` ([#82](https://github.com/oxleaf/cms/pull/82)).
+
+### Video
+
+- Edit YouTube and Vimeo videos in the admin: paste a link and Oxleaf fetches the title, aspect ratio, duration when the provider gives it, and image. Set your own title, caption, start time and image ([#83](https://github.com/oxleaf/cms/pull/83)).
+- Put videos in rich text with `#[field(allow(embed))]`. The Vue, React and minijinja renderers show the same player as for a video field, which contacts the provider only after a click ([#83](https://github.com/oxleaf/cms/pull/83)).
+- The CLI and MCP can now set the caption and the start time of a video ([#83](https://github.com/oxleaf/cms/pull/83)).
+
+[All changes since beta.1](https://github.com/oxleaf/cms/compare/v0.1.0-beta.1...v0.1.0-beta.2)
+
+## 0.1.0-beta.1
+
+The first public beta of Oxleaf. Start a site with Vue or React in one command:
+
+```sh
+npm create oxleaf@latest my-site
+```
+
+You need Rust, Node.js 22.12 or newer, npm and tar. The installer sets up the content model, the admin, the MCP server and, if you want it, demo content.
+
+### Upgrading from 0.1.0-alpha.7
+
+- Move your app to Laravel Rust 0.5 first and follow its [upgrade guide](https://github.com/laravel/rust-framework/blob/v0.5.0/docs/upgrade.md#v0-5-0). Then set `oxleaf = "=0.1.0-beta.1"` and use `0.1.0-beta.1` for `@oxleaf/core` and your Vue or React adapter.
+- Do you use `oxleaf-commerce`? Upgrade it to [`0.1.0-alpha.7`](https://github.com/oxleaf/commerce/releases/tag/v0.1.0-alpha.7) at the same time. Older versions need Laravel Rust 0.4.
+- If your site sends a `Content-Security-Policy` that limits frames and its content model has a video field, Oxleaf now adds the YouTube and Vimeo players to that policy. It sets no policy of its own.
+
+### Video
+
+- Show YouTube and Vimeo videos with `OxleafEmbed` in Vue and React, or with the minijinja helper. The player shows the poster and contacts the provider only after a click. A consent hook can hold that click back ([#71](https://github.com/oxleaf/cms/pull/71)).
+- Fill video fields through the CLI or MCP. The admin keeps their value but cannot edit them yet; its video editor is next, together with video in rich text.
+
+### Starters
+
+- Choose Vue or React; both share one content model, demo content and deployment guides. Each comes with instructions for coding agents, including a list of every field type.
+- Page tests in a starter site no longer answer 404 when the site runs on a port other than 8000.
+
+### Security
+
+- The admin's sign-in limit counts all addresses of an IPv6 `/64` network together. Before, a client could avoid the limit by changing its address within its own network.
+
+### Framework
+
+- Oxleaf runs on Laravel Rust 0.5.0.
+
+[All changes since alpha.7](https://github.com/oxleaf/cms/compare/v0.1.0-alpha.7...v0.1.0-beta.1)

@@ -157,6 +157,8 @@ export interface LeafFormViewProps extends Omit<FormContextValue, "form"> {
   slots?: readonly { value: string; label: string; panel: ReactNode }[];
   /** The form's title, for problems whose path names no field. */
   title: string;
+  /** The summary opens the slug, whose field is outside this view: show it, so it can take focus. */
+  onOpenSlug?: () => void;
 }
 
 /** The body of a leaf form. */
@@ -166,6 +168,7 @@ export function LeafFormView({
   onTabChange,
   slots = [],
   title,
+  onOpenSlug,
   readOnly,
   editShared,
   groupName,
@@ -230,6 +233,7 @@ export function LeafFormView({
     const target = ownTabs.length === 0 && tabs.length > 0 ? CONTENT_TAB : tabOf(fields, path);
     if (target !== null && target !== selected) select(target);
     form.revealPath(path);
+    if (isSlugPath(path)) onOpenSlug?.();
     pendingFocus.current = isSlugPath(path) ? SLUG_PATH : path;
     setFocusRequest((n) => n + 1);
   };

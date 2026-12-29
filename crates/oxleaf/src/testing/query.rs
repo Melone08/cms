@@ -164,7 +164,7 @@ pub(crate) fn utc_time(text: &str) -> Option<Timestamp> {
 
 /// SQLite text in the framework's timestamp form (`YYYY-MM-DDTHH:MM:SS`, the fraction in 3, 6 or
 /// 9 digits when it is not zero, then `+00:00`;
-/// `laravel-rust-database-0.5.0/src/db/temporal.rs:60-97`) in the fixed-width form
+/// `laravel-rust-database-0.7.0/src/db/temporal.rs:64-101`) in the fixed-width form
 /// `YYYY-MM-DDTHH:MM:SS.sssZ` that a Postgres `timestamptz` reads back as; other text as it is.
 fn sqlite_text(text: String) -> String {
     let Some(clock) = text.strip_suffix("+00:00") else {
@@ -223,11 +223,9 @@ fn sqlite_value(row: &Row, index: usize) -> laravel::Result<Value> {
     Ok(Value::String(paths::hex(&bytes)))
 }
 
-/// A Postgres value by its column type. A row exposes no column type, but the framework's typed
-/// decoders accept only their own types
-/// (`laravel-rust-database-0.5.0/src/db/driver/postgres.rs:903-1094`), so each read below is
-/// exact. Text and `json` decode as each other; the type name in the error of a read that fails
-/// tells them apart (`postgres.rs:1116-1121`).
+/// A Postgres value by its column type. The framework's typed decoders accept only their own types
+/// (`laravel-rust-database-0.7.0/src/db/driver/postgres.rs:909-1117`), so each read below is
+/// exact. Text and `json` decode as each other; the type name of the raw column tells them apart.
 fn postgres_value(row: &Row, index: usize, column: &str) -> laravel::Result<Value> {
     match row.try_get::<Option<bool>>(index) {
         Ok(None) => return Ok(Value::Null),
@@ -247,31 +245,20 @@ fn postgres_value(row: &Row, index: usize, column: &str) -> laravel::Result<Valu
     if let Ok(date) = row.try_get::<Date>(index) {
         return Ok(Value::String(date.strftime("%Y-%m-%d").to_string()));
     }
-    let type_name = match row.try_get::<Vec<u8>>(index) {
-        Ok(bytes) => return Ok(Value::String(paths::hex(&bytes))),
-        Err(error) => postgres_type(&error),
-    };
-    match type_name.as_deref() {
-        Some("json" | "jsonb") => row.try_get::<Value>(index),
-        Some("numeric") => Ok(numeric(&row.try_get::<Decimal>(index)?.to_string())),
-        Some("void") => Ok(Value::Null),
+    if let Ok(bytes) = row.try_get::<Vec<u8>>(index) {
+        return Ok(Value::String(paths::hex(&bytes)));
+    }
+    match row.raw(index)?.type_name {
+        "json" | "jsonb" => row.try_get::<Value>(index),
+        "numeric" => Ok(numeric(&row.try_get::<Decimal>(index)?.to_string())),
+        "void" => Ok(Value::Null),
         // Text, a UUID (in its hyphenated form), a name, an enum.
         other => row.try_get::<String>(index).map(Value::String).map_err(|_| {
             laravel::Error::msg(format!(
-                "the column {column} has the type {}, which TestDatabase::query does not read; cast it to text in the statement",
-                other.unwrap_or("unknown")
+                "the column {column} has the type {other}, which TestDatabase::query does not read; cast it to text in the statement"
             ))
         }),
     }
-}
-
-/// The PostgreSQL type a failed typed read names: "… is not compatible with PostgreSQL type
-/// `jsonb`".
-fn postgres_type(error: &laravel::Error) -> Option<String> {
-    let message = format!("{error:#}");
-    let (_, rest) = message.split_once("PostgreSQL type `")?;
-    let (name, _) = rest.split_once('`')?;
-    Some(name.to_owned())
 }
 
 /// A `numeric` value as a JSON number where it is one, else as its text.
@@ -343,14 +330,5 @@ mod tests {
         assert_eq!(numeric("42"), Value::from(42));
         assert_eq!(numeric("-1.5"), float(-1.5));
         assert_eq!(numeric("NaN"), Value::Null);
-    }
-
-    #[test]
-    fn the_type_of_a_failed_postgres_read_is_its_name_in_the_error() {
-        let error = laravel::Error::msg(
-            "error occurred while decoding column 0: mismatched types; Rust type `Vec<u8>` is not compatible with PostgreSQL type `jsonb`",
-        );
-        assert_eq!(postgres_type(&error).as_deref(), Some("jsonb"));
-        assert_eq!(postgres_type(&laravel::Error::msg("unexpected null")), None);
     }
 }

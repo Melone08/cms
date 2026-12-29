@@ -18,6 +18,7 @@ import { useSchema } from "../../data/schema";
 import { useSession, type SessionData } from "../../data/session";
 import type { LeafForm } from "../../form/model";
 import { t } from "../../i18n";
+import { focusedElement } from "../../lib/focus";
 import { AlertDialog } from "../../ui/AlertDialog";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -160,6 +161,7 @@ function FormDialog({
   const [asking, setAsking] = useState(false);
   const keepRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
+  const saving = useRef(false);
   // A form opened from a leaf slot sends the slot's value for the field whose input is the slot's
   // leaf or site input, which it does not render; a form without that field gets neither
   // (admin-resources.md 11.3), since an action input denies unknown members.
@@ -169,46 +171,49 @@ function FormDialog({
     ),
   );
   const close = () => {
+    // Too late to discard, and the action may answer with a value that shows once.
+    if (result === null && saving.current) return;
     if (result === null && formRef.current?.dirty === true) {
-      lastFocus.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      lastFocus.current = focusedElement();
       setAsking(true);
       return;
     }
     onClose();
   };
   return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-        title={title}
-      >
-        {result ?? (
-          <ResourceForm
-            form={form}
-            resource={resource}
-            scope={scope}
-            input={{ ...input, ...fixed }}
-            hidden={Object.keys(fixed)}
-            record={record}
-            source={source ?? null}
-            idPrefix={idPrefix}
-            onForm={(made) => {
-              formRef.current = made;
-            }}
-            onDone={onDone}
-            onError={onError}
-            actions={
-              <Button type="button" variant="secondary" onClick={close}>
-                {t("common.cancel")}
-              </Button>
-            }
-          />
-        )}
-      </Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      title={title}
+    >
+      {result ?? (
+        <ResourceForm
+          form={form}
+          resource={resource}
+          scope={scope}
+          input={{ ...input, ...fixed }}
+          hidden={Object.keys(fixed)}
+          record={record}
+          source={source ?? null}
+          idPrefix={idPrefix}
+          onForm={(made) => {
+            formRef.current = made;
+          }}
+          onSaving={(next) => {
+            saving.current = next;
+          }}
+          onDone={onDone}
+          onError={onError}
+          actions={
+            <Button type="button" variant="secondary" onClick={close}>
+              {t("common.cancel")}
+            </Button>
+          }
+        />
+      )}
+      {/* Inside the dialog, so that closing both returns focus to what opened the form. */}
       <AlertDialog
         open={asking}
         onOpenChange={(next) => {
@@ -239,7 +244,7 @@ function FormDialog({
           {t("discard.discard")}
         </Button>
       </AlertDialog>
-    </>
+    </Dialog>
   );
 }
 

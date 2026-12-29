@@ -55,7 +55,9 @@ export function Dialog({
       }}
     >
       <Base.Portal>
-        <Base.Backdrop className="fixed inset-0 z-40 bg-overlay" />
+        {/* Base UI leaves out the backdrop of a nested dialog; this one keeps the dialog beneath out
+            of reach, and a press on it asks this dialog to close. */}
+        <Base.Backdrop forceRender className="fixed inset-0 z-40 bg-overlay" />
         {/* `data-modal` tells the screens' window shortcuts that a dialog is open (lib/shortcuts). */}
         <Base.Popup
           data-modal=""

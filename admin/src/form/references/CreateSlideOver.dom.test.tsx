@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { contentTypeOf } from "../../data/schema";
 import { setMessages } from "../../i18n";
@@ -75,4 +76,57 @@ test("Create and select activated again while the new leaf's summary loads creat
   });
   expect(data.calls.filter((call) => call.name === "leaf_create")).toHaveLength(1);
   expect(onCreated.mock.calls[0]?.[0]).toMatchObject({ leaf: created, title: "Seasonal" });
+});
+
+test("a press outside a changed slide-over keeps track of the focus", async () => {
+  const type = contentTypeOf(uxSchema, "category");
+  if (type === null) throw new Error("category");
+  function Host() {
+    const [open, setOpen] = useState(false);
+    return (
+      <FormProviders data={createDataStub({})}>
+        <a href="#first">First link</a>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          Create new category
+        </button>
+        <CreateSlideOver
+          open={open}
+          type={type as NonNullable<typeof type>}
+          site="demo-en"
+          parent={null}
+          onCreated={() => {}}
+          onCancel={() => {
+            setOpen(false);
+          }}
+        />
+      </FormProviders>
+    );
+  }
+  for (const choice of ["Keep editing", "Escape", "Discard"] as const) {
+    render(<Host />);
+    const user = userEvent.setup();
+    const opener = screen.getByRole("button", { name: "Create new category" });
+    await user.click(opener);
+    const slideOver = await screen.findByRole("dialog", { name: "Add category" });
+    const title = within(slideOver).getByRole("textbox", { name: "Title" });
+    await user.type(title, "Seasonal");
+    // The press takes the focus from the field before the slide-over asks.
+    const backdrop = document.querySelector(
+      "[data-base-ui-portal] > [role=presentation].bg-overlay",
+    );
+    await user.click(backdrop as HTMLElement);
+    const ask = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    if (choice === "Escape") await user.keyboard("{Escape}");
+    else await user.click(within(ask).getByRole("button", { name: choice }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(document.activeElement).toBe(choice === "Discard" ? opener : title);
+    });
+    cleanup();
+  }
 });

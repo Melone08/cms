@@ -7,6 +7,7 @@ import { useData } from "../../data/context";
 import { siteOf, useSchema, type ContentTypeDescription } from "../../data/schema";
 import { useVersionWatcher } from "../../data/version";
 import { pickLabel, t, useLanguage } from "../../i18n";
+import { focusedElement } from "../../lib/focus";
 import { isShortcut, ownKey } from "../../lib/shortcuts";
 import { AlertDialog } from "../../ui/AlertDialog";
 import { Button } from "../../ui/Button";
@@ -44,9 +45,11 @@ export function CreateSlideOver({
   const returnTo = useRef<HTMLElement | null>(null);
 
   const requestClose = () => {
-    if (formRef.current?.getState().dirty === true) {
-      returnTo.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const state = formRef.current?.getState();
+    // Too late to discard: the item is being created, and then it is selected.
+    if (state !== undefined && (state.save.phase === "saving" || state.created !== null)) return;
+    if (state?.dirty === true) {
+      returnTo.current = focusedElement();
       setAsking(true);
     } else {
       onCancel();

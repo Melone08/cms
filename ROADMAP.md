@@ -1,7 +1,7 @@
 # Roadmap
 
 Oxleaf is in public beta, and [oxleaf.dev](https://oxleaf.dev) runs on it. The latest release is
-`0.1.0-beta.2`. This page sums up what the beta contains, what comes after it and the order in which
+`0.1.0-beta.3`. This page sums up what the beta contains, what comes after it and the order in which
 it was built. It describes the plan, not dates.
 
 ## The beta
@@ -37,9 +37,10 @@ it was built. It describes the plan, not dates.
 
 **Built since:** a table editor for repeatable rows.
 
-**After the beta:** fields for colours, countries and prices, developer guides and a documentation
-site, forms with spam protection, approval workflows beyond draft and publish, a public headless
-read API, private assets, extension field types, video transcoding and a global `oxleaf` binary.
+**After the beta:** fields for colours, countries and prices, two-step verification for the admin
+with an authenticator app, developer guides and a documentation site, forms with spam protection,
+approval workflows beyond draft and publish, a public headless read API, private assets, extension
+field types, video transcoding and a global `oxleaf` binary.
 
 ## Build order
 
@@ -55,6 +56,6 @@ screen for it.
 | ✅  | **Admin**                 | Sign-in, panels and navigation, the edit screen and field types, blocks and relations, publishing and revisions, the asset library, live preview, admin screens described in Rust (for extensions, and the users, tokens, audit log, redirects and trash screens), search and the command palette                                                                                                       |
 | ✅  | **Renderers and quality** | Inertia React, minijinja views, and the admin's accessibility, responsive layout and performance budgets                                                                                                                                                                                                                                                                                                |
 | ✅  | **Alpha**                 | `0.1.0-alpha` on crates.io and npm, the admin in its new design, and oxleaf.dev running on Oxleaf                                                                                                                                                                                                                                                                                                       |
-| ✅  | **Beta**                  | ✅ Cookie-free public pages · ✅ scheduled publishing across processes · ✅ links, robots.txt and site texts · ✅ the local generators · ✅ the rest of the admin's new design · ✅ records that belong to a page · ✅ routes on a page · ✅ batched reads · ✅ video fields, posters and player · ✅ Laravel Rust 0.5 · ✅ the React starter and `npm create oxleaf` · ✅ the first beta release       |
+| ✅  | **Beta**                  | ✅ Cookie-free public pages · ✅ scheduled publishing across processes · ✅ links, robots.txt and site texts · ✅ the local generators · ✅ the rest of the admin's new design · ✅ records that belong to a page · ✅ routes on a page · ✅ batched reads · ✅ video fields, posters and player · ✅ Laravel Rust 0.7 · ✅ the React starter and `npm create oxleaf` · ✅ the first beta release       |
 
 Follow [oxleaf.dev](https://oxleaf.dev) for news.

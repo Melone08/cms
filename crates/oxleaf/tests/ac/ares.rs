@@ -6,6 +6,7 @@ use oxleaf::testing::{BootFailure, Fixture, TestApp};
 use serde_json::{Value, json};
 
 use crate::admin_support::{get, id, kind, page, post};
+use crate::publish::save_now;
 use crate::schemas::broken::{self, BrokenWith, Zeta};
 
 /// The boot of the UX fixture with the extension `E`.
@@ -322,6 +323,77 @@ async fn ac_ares_19_the_core_screens_load_through_the_resource_loader() {
 }
 
 #[laravel::test]
+async fn a_resource_screen_ignores_an_invalid_page_or_filter_value() {
+    let app = TestApp::fixture(Fixture::Ux).await;
+
+    let all = get(&app, Some("ada"), "/admin/audit").await;
+    assert_eq!(all.status, 200, "{}", all.text());
+    let all_total = page(&all)["props"]["data"]["rows"]["total"].clone();
+    assert_eq!(all_total, 10);
+
+    for path in [
+        "/admin/audit?page=x",
+        "/admin/audit?page=0",
+        "/admin/audit?page=5000000000",
+        "/admin/audit?action=bogus",
+        "/admin/audit?action=gate.nope",
+        "/admin/audit?site=bogus",
+    ] {
+        let response = get(&app, Some("ada"), path).await;
+        assert_eq!(response.status, 200, "{path}: {}", response.text());
+        let view = page(&response);
+        assert_eq!(view["view"], "resource.index", "{path}");
+        assert_eq!(
+            view["props"]["data"]["rows"]["total"], all_total,
+            "{path}: an ignored filter keeps every row"
+        );
+    }
+    for path in [
+        "/admin/users?page=x",
+        "/admin/trash?page=x",
+        "/admin/trash?group=bogus",
+    ] {
+        let response = get(&app, Some("ada"), path).await;
+        assert_eq!(response.status, 200, "{path}: {}", response.text());
+        assert_eq!(page(&response)["view"], "resource.index", "{path}");
+    }
+
+    let valid = get(
+        &app,
+        Some("ada"),
+        "/admin/audit?page=1&action=created&site=demo-en&actor_type=person",
+    )
+    .await;
+    assert_eq!(valid.status, 200, "{}", valid.text());
+    let valid_view = page(&valid);
+    assert_eq!(valid_view["view"], "resource.index");
+    assert_eq!(
+        valid_view["props"]["data"]["rows"]["total"], 2,
+        "a valid filter narrows the rows"
+    );
+
+    let trash = get(
+        &app,
+        Some("ada"),
+        "/admin/trash?page=1&kind=asset&group=demo",
+    )
+    .await;
+    assert_eq!(trash.status, 200, "{}", trash.text());
+    assert_eq!(page(&trash)["view"], "resource.index");
+
+    // An audit code of a registered extension is a valid filter value.
+    let extension = crate::schemas::mini_note_ext::build().await;
+    let response = get(
+        &extension,
+        Some("mia"),
+        "/admin/audit?page=1&action=gate.report_filed",
+    )
+    .await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    assert_eq!(page(&response)["view"], "resource.index");
+}
+
+#[laravel::test]
 async fn ac_ares_20_audit_actor_list_lists_users_by_name_then_their_tokens() {
     let app = TestApp::fixture(Fixture::Ux).await;
     let contract: Value = serde_json::from_str(
@@ -480,6 +552,74 @@ async fn empty_trash_counts_the_whole_trash_whatever_the_filters_show() {
     // Only a holder of `trash.empty` sees the button, and only it learns the install-wide count.
     assert_eq!(paula["data"]["rows"]["total"], 2);
     assert_eq!(paula["data"].get("trash_total"), None);
+}
+
+#[laravel::test]
+async fn the_trash_uses_the_current_sites_title_and_keeps_the_fallback() {
+    let app = TestApp::fixture(Fixture::Ux).await;
+    let services = id(&app, "leaf.services");
+    let old_promo = id(&app, "leaf.oldPromo");
+    let hello = id(&app, "leaf.helloOxleaf");
+
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": services }))
+        .await
+        .expect("ada deletes Services");
+    save_now(
+        &app,
+        "ada",
+        "leaf.helloOxleaf",
+        "demo-nl",
+        json!({ "title": "" }),
+    )
+    .await;
+    app.as_user("ada")
+        .dispatch_json("leaf_delete", json!({ "leaf": hello }))
+        .await
+        .expect("ada deletes Hello Oxleaf");
+    let changed = post(
+        &app,
+        Some("ada"),
+        "/admin/api/session/ui-state",
+        json!({ "last_site": "demo-nl" }),
+    )
+    .await;
+    assert_eq!(changed.status, 200, "{}", changed.text());
+
+    let props = screen_props(&app, "ada", "trash", json!({ "params": {}, "query": {} })).await;
+    let rows = props["data"]["rows"]["items"]
+        .as_array()
+        .expect("the trash rows");
+    let row = |id: &str| {
+        rows.iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("no trash row {id}"))
+    };
+
+    assert_eq!(row(&services)["label"], "Diensten");
+    assert_eq!(row(&old_promo)["label"], "Old promo");
+    assert_eq!(row(&hello)["label"], "Hello Oxleaf");
+
+    let described = describe(&app, "ada").await;
+    let restore = &resource(&described, "trash")["index"]["row_controls"][0];
+    assert_eq!(restore["success"]["toast"]["key"], "trash.restored");
+    assert_eq!(
+        restore["success"]["toast"]["args"]["item"],
+        json!({ "row": "label" })
+    );
+
+    let listed = app
+        .as_user("ada")
+        .read_json("trash_list", json!({}))
+        .await
+        .expect("the trash list");
+    let listed_services = listed["items"]
+        .as_array()
+        .expect("the trash list items")
+        .iter()
+        .find(|item| item["id"] == services)
+        .expect("Services in the trash list");
+    assert_eq!(listed_services["label"], "Services");
 }
 
 #[laravel::test]

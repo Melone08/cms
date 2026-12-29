@@ -1,7 +1,7 @@
-# Quick checks on every pull request. They catch most mistakes before a maintainer looks.
+# The checks every pull request must pass. They hold the line, also when nobody ran them locally.
 #
-# This is not the full test suite. Before a change lands, a maintainer also runs PostgreSQL, the
-# end-to-end suite, the benchmarks and a production-like build on their own machine.
+# Not in here: the end-to-end suite, the benchmarks and a production-like build. A maintainer runs
+# those when a change calls for them.
 #
 # The workflow gets no secrets and a read-only token, and every action is pinned to a commit.
 
@@ -75,14 +75,16 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # The PostgreSQL job compiles the same code and reads this cache.
+          shared-key: rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.152
       - run: cargo --locked fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --features "$RUST_FEATURES" -- -D warnings
-      # SQLite only. ac_fixt_18 needs the production build of the starter kit, which a maintainer
-      # runs locally.
+      # PostgreSQL has a job of its own. ac_fixt_18 needs the production build of the starter kit,
+      # which a maintainer runs locally.
       - name: cargo nextest (SQLite)
         env:
           OXLEAF_TEST_DB: sqlite
@@ -98,6 +100,47 @@ jobs:
           df -h /
           du -sh target ~/.cargo || true
 
+  rust-postgres:
+    name: Rust (PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The oldest supported version. Each test has a database of its own, so together they need more
+      # than the default 100 connections.
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=oxleaf -e POSTGRES_HOST_AUTH_METHOD=trust \
+            postgres:16 -c max_connections=500
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust
+          save-if: false
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: cargo nextest (PostgreSQL)
+        env:
+          OXLEAF_TEST_DB: postgres
+          OXLEAF_TEST_PG_URL: postgres://oxleaf@127.0.0.1:5432/postgres
+          DB_CONNECTION: postgres
+          DATABASE_URL: postgres://oxleaf@127.0.0.1:5432/postgres
+        run: |
+          timeout 60 bash -c 'until pg_isready -q -h 127.0.0.1 -U oxleaf; do sleep 1; done'
+          cargo nextest run --locked --workspace --no-fail-fast --features "$RUST_FEATURES" \
+            -E 'not test(ac_fixt_18_)'
+
   dependencies:
     name: Dependencies
     runs-on: ubuntu-24.04
@@ -107,7 +150,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-deny@0.22.3,cargo-audit@0.23.0
       # Known advisories in the locked crates. This job is not a required check: a new advisory

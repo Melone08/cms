@@ -1267,8 +1267,8 @@ async fn the_database_is_read_as_json_rows() {
     }
     assert_eq!(documents[1]["document"], Value::Null);
 
-    // On Postgres the kit tells `json` and `jsonb` from text by the type name in the error of a
-    // typed read that fails; text that holds JSON stays a string.
+    // On Postgres the kit tells `json` and `jsonb` from text by the column's type name; text that
+    // holds JSON stays a string.
     if app.db() == Db::Postgres {
         let typed = database
             .query(

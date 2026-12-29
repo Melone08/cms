@@ -54,7 +54,7 @@ function Items({ items }: { items: readonly MenuItem[] }) {
           <Icon icon={ChevronRight} name="chevron-right" />
         </Base.SubmenuTrigger>
         <Base.Portal>
-          <Base.Positioner sideOffset={4} className="z-30">
+          <Base.Positioner sideOffset={4} className="z-40">
             <Base.Popup className={POPUP}>
               <Items items={item.children} />
             </Base.Popup>
@@ -114,7 +114,7 @@ export function Menu({
         {trigger}
       </Base.Trigger>
       <Base.Portal>
-        <Base.Positioner sideOffset={4} align={align} className="z-20">
+        <Base.Positioner sideOffset={4} align={align} className="z-40">
           <Base.Popup
             className={POPUP}
             {...(finalFocus === undefined ? {} : { finalFocus: () => finalFocus() })}
@@ -159,7 +159,7 @@ export function RadioMenu({
         {trigger}
       </Base.Trigger>
       <Base.Portal>
-        <Base.Positioner sideOffset={4} align="start" className="z-20">
+        <Base.Positioner sideOffset={4} align="start" className="z-40">
           <Base.Popup
             className={POPUP}
             {...(restoreFocus === undefined ? {} : { finalFocus: () => restoreFocus() })}

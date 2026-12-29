@@ -1,4 +1,14 @@
-// Moving focus to an element that a render is about to add.
+// Remembering the focus, and moving it to an element that a render is about to add.
+
+/**
+ * The element to return focus to later, or `null` when nothing has it. A press outside a dialog
+ * moves focus to the body, which is no place to return to: a dialog that is given the body focuses
+ * the first link of the page.
+ */
+export function focusedElement(): HTMLElement | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
 
 /** Frames in a row the element must keep focus before the helper lets go. */
 const SETTLED = 5;

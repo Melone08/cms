@@ -1152,6 +1152,54 @@ test("AC-AVIEW-34 a link field of a resource form holds the target alone", () =>
   }
 });
 
+test("discarding a changed form opened from a row menu returns focus to the menu button", async () => {
+  renderIndex(redirectsResource(), page([redirectRow("r1", "/old-contact", { url: "/contact" })]), {
+    params: { site: "demo-en" },
+  });
+  const user = userEvent.setup();
+  const menu = screen.getByRole("button", { name: "Actions for /old-contact" });
+  await user.click(menu);
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit redirect" });
+  await user.type(within(dialog).getByRole("textbox", { name: "URL" }), "-us");
+  await user.keyboard("{Escape}");
+  const ask = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+  await user.click(within(ask).getByRole("button", { name: "Discard" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(menu);
+  });
+});
+
+test("a press outside a changed form keeps track of the focus", async () => {
+  for (const choice of ["Discard", "Keep editing"] as const) {
+    renderIndex(
+      redirectsResource(),
+      page([redirectRow("r1", "/old-contact", { url: "/contact" })]),
+      { params: { site: "demo-en" } },
+    );
+    const user = userEvent.setup();
+    const menu = screen.getByRole("button", { name: "Actions for /old-contact" });
+    await user.click(menu);
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit redirect" });
+    const url = within(dialog).getByRole("textbox", { name: "URL" });
+    await user.type(url, "-us");
+    // The press takes the focus from the field before the dialog asks.
+    const backdrop = document.querySelector(
+      "[data-base-ui-portal] > [role=presentation].bg-overlay",
+    );
+    await user.click(backdrop as HTMLElement);
+    const ask = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    await user.click(within(ask).getByRole("button", { name: choice }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(document.activeElement).toBe(choice === "Discard" ? menu : url);
+    });
+    cleanup();
+  }
+});
+
 test("AC-AVIEW-35 Edit on a manual redirect starts from its target and sends the target alone", async () => {
   const { data, router } = renderIndex(
     redirectsResource(),
@@ -1330,6 +1378,179 @@ test("AC-ASTATE-22 the user form's conflict offers Reload and Cancel, and Reload
   expect(data.calls.find((call) => call.name === "user_get")?.input).toEqual({ user: "u-paula" });
 });
 
+/** Paula's roles, with a `show` that hands the screen a newer record, as a reload does. */
+function renderPaulasRoles(answer: Answer = () => Promise.resolve({ user: "u-paula" })) {
+  const paula = {
+    id: "u-paula",
+    name: "Paula Publisher",
+    email: "paula@oxleaf.test",
+    status: "active",
+    admin_language: "en",
+    assignments: [{ id: "a1", role: "publisher", scope: { site_group: "demo" }, panels: "all" }],
+    version: 2,
+  };
+  const users = usersResource();
+  const router = createRouterStub({
+    screen: "resource.detail",
+    view: "resource.detail",
+    params: { userId: "u-paula" },
+    query: { tab: "roles" },
+  });
+  const data = createDataStub({ user_update: answer });
+  const ui = (record: unknown) => (
+    <ResourceProviders data={data} router={router.router} description={description([users])}>
+      <main>
+        <Detail
+          props={{
+            resource: users.handle,
+            data: { record, options: { roles: ROLES }, related: {} },
+          }}
+        />
+      </main>
+    </ResourceProviders>
+  );
+  const view = render(ui(paula));
+  return {
+    paula,
+    show: (record: unknown) => {
+      view.rerender(ui(record));
+    },
+    sentVersions: () =>
+      data.calls
+        .filter((call) => call.name === "user_update")
+        .map((call) => (call.input as { base_version: number }).base_version),
+  };
+}
+
+/** Which forms of the page have unsaved edits, in their order. */
+const dirtyForms = () =>
+  [...document.querySelectorAll("form")].map((element) => element.getAttribute("data-dirty"));
+
+const roleSelect = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Role" });
+
+test("a form with edits keeps the version it started from when the record is read again", async () => {
+  const { paula, show, sentVersions } = renderPaulasRoles();
+  const user = userEvent.setup();
+  await user.selectOptions(roleSelect(), "editor");
+
+  // Someone else saved the user; another control of the screen then read the record again.
+  show({ ...paula, name: "Paula P.", version: 3 });
+  expect(roleSelect().value).toBe("editor");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  // The server can see that the edits are based on the older version.
+  await waitFor(() => {
+    expect(sentVersions()).toEqual([2]);
+  });
+});
+
+test("a form without edits takes in the record that is read again", async () => {
+  const { paula, show, sentVersions } = renderPaulasRoles();
+  const user = userEvent.setup();
+  show({ ...paula, assignments: [{ ...paula.assignments[0], role: "editor" }], version: 3 });
+  await waitFor(() => {
+    expect(roleSelect().value).toBe("editor");
+  });
+
+  await user.selectOptions(roleSelect(), "publisher");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(sentVersions()).toEqual([3]);
+  });
+});
+
+test("a second save goes on from the version of the first, whenever its record arrives", async () => {
+  const { paula, show, sentVersions } = renderPaulasRoles();
+  const user = userEvent.setup();
+  await user.selectOptions(roleSelect(), "editor");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(sentVersions()).toEqual([2]);
+  });
+
+  // The user goes on typing before the saved record is on the screen.
+  const name = screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ });
+  await user.type(name, "!");
+  show({ ...paula, assignments: [{ ...paula.assignments[0], role: "editor" }], version: 3 });
+  expect(name.value).toBe("Paula Publisher!");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(sentVersions()).toEqual([2, 3]);
+  });
+});
+
+test("an own change of the record's status keeps the edits and saves them", async () => {
+  const { paula, show, sentVersions } = renderPaulasRoles();
+  const user = userEvent.setup();
+  await user.selectOptions(roleSelect(), "editor");
+
+  // "Deactivate user" in the header raises the version, but changes nothing this form shows.
+  show({ ...paula, status: "deactivated", version: 3 });
+  expect(roleSelect().value).toBe("editor");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => {
+    expect(sentVersions()).toEqual([3]);
+  });
+});
+
+test("a change undone while its save runs is an edit of the saved record", async () => {
+  // The saved record comes before the answer, as the screen's reload does, or after it.
+  for (const first of ["record", "answer"] as const) {
+    const saves: ((output: unknown) => void)[] = [];
+    const { paula, show, sentVersions } = renderPaulasRoles(
+      () =>
+        new Promise((resolve) => {
+          saves.push(resolve);
+        }),
+    );
+    const user = userEvent.setup();
+    const name = screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ });
+    await user.type(name, "X");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(name, "{Backspace}");
+    const saved = { ...paula, name: "Paula PublisherX", version: 3 };
+    if (first === "record") show(saved);
+    saves[0]?.({ user: "u-paula", version: 3 });
+    await waitFor(() => {
+      expect(dirtyForms()).toEqual(["true"]);
+    });
+    if (first === "answer") show(saved);
+    expect(name.value).toBe("Paula Publisher");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sentVersions()).toEqual([2, 3]);
+    });
+    cleanup();
+  }
+});
+
+test("after an own save, someone else's record is not taken for the saved one", async () => {
+  // The first save changes nothing on the server, which answers with the version it had.
+  for (const [saved, foreign] of [
+    [2, 3],
+    [3, 4],
+  ] as const) {
+    const { paula, show, sentVersions } = renderPaulasRoles(() =>
+      Promise.resolve({ user: "u-paula", version: saved }),
+    );
+    const user = userEvent.setup();
+    const name = screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ });
+    await user.type(name, " ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sentVersions()).toEqual([2]);
+    });
+    await user.type(name, "!");
+    show({ ...paula, name: "Someone else's", version: foreign });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sentVersions()).toHaveLength(2);
+    });
+    expect(sentVersions()[1]).toBeLessThan(foreign);
+    cleanup();
+  }
+});
+
 /** The core `trash` description of the snapshot. */
 function trashDescription(): ResourceJson {
   const found = resourcesSnapshot.resources.find((entry) => entry.handle === "trash");
@@ -1405,6 +1626,51 @@ async function renderWithAppRouter(options: {
   );
   return { app, data, requests, queryClient };
 }
+
+test("a form that is saving stays open for a result that shows once", async () => {
+  const saves: ((output: unknown) => void)[] = [];
+  const item = resource({
+    index: table("token_list", {
+      columns: [column("text", "name", "Name")],
+      header_controls: [
+        control("dispatch", "Create token", {
+          action: "token_create",
+          form: form("token_create", [field("text", "name", "Name", { required: true })], {
+            title: text("Create token"),
+          }),
+          result: {
+            text: null,
+            member: "secret",
+            label: text("Token"),
+            copy: text("Copy token"),
+            copied: text("Token copied"),
+            done: text("Done"),
+          },
+        }),
+      ],
+    }),
+  });
+  renderIndex(item, EMPTY, {
+    answers: {
+      token_create: () =>
+        new Promise((resolve) => {
+          saves.push(resolve);
+        }),
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Create token" }));
+  const dialog = await screen.findByRole("dialog", { name: "Create token" });
+  await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Bot");
+  await user.click(within(dialog).getByRole("button", { name: "Create" }));
+  await user.keyboard("{Escape}");
+  saves[0]?.({ secret: "oxl_abc", token: "t1" });
+  expect(await within(dialog).findByRole("textbox", { name: "Token" })).toHaveProperty(
+    "value",
+    "oxl_abc",
+  );
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
 
 test("AC-AVIEW-21 every way out of a show-once result reloads once and keeps the value nowhere", async () => {
   const item = resource({
