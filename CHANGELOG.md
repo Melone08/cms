@@ -6,12 +6,36 @@ version. The notes of the alpha versions are on
 
 ## Unreleased
 
+The admin has a new look and now works on a phone and a tablet.
+
+### Upgrading from 0.1.0-beta.3
+
+- There are no database migrations, and your code needs no changes.
+- Check `APP_NAME` in your environment. The sign-in screen, invitations and password mails now show that name instead of "Oxleaf". Without a name of your own they still say "Oxleaf" ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Fields you declared with `width = "half"` now share a row where the form is wide enough. Before, the admin ignored that option ([#107](https://github.com/oxleaf/cms/pull/107)).
+
 ### Admin
 
+- The whole admin has a new design, in a light and a dark theme ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Use the admin on a phone or a tablet, from 320 pixels wide. The sidebar becomes a menu, lists fit the screen, and on a phone the editor's buttons stay at the bottom ([#107](https://github.com/oxleaf/cms/pull/107)).
+- The sidebar starts with the site you are working on, with a link that opens it ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Click an image in a field to edit it without leaving the page: focal point, file name, folder, alt text and credit ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Alt text shows one site at a time, starting with the current one. A menu switches to the other sites and marks where the text is missing ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Add missing alt texts one after another: "Save and next" in the asset library goes to the next image without one ([#107](https://github.com/oxleaf/cms/pull/107)).
+- Sort the asset library by date, name or size, and undo moving files or putting them in the trash ([#107](https://github.com/oxleaf/cms/pull/107)).
+- A list of short rows, such as opening hours, can be edited as a table: add `table` to the field, as in `#[field(table, max = 50)]`. Enter goes to the row below and adds one at the end; on a phone the rows are cards. Stored values stay the same and there is no migration ([#85](https://github.com/oxleaf/cms/pull/85), [#107](https://github.com/oxleaf/cms/pull/107)).
+- When an item cannot be restored from the trash because its path is taken, the message names the item, the path and the site ([#107](https://github.com/oxleaf/cms/pull/107)).
 - A resource screen ignores a page or filter value in its URL that it does not know, such as `?page=x` or `?action=bogus`, and shows the list instead of an error.
 - The trash uses the title from your last used site, falling back to the first site's title when
   there is none.
-- A list of short rows, such as opening hours, can be edited as a table: add `table` to the field, as in `#[field(table, max = 50)]`. Enter goes to the row below and adds one at the end; on a phone the rows are cards. Stored values stay the same and there is no migration ([#85](https://github.com/oxleaf/cms/pull/85)).
+
+### For developers
+
+- Give a panel its own icon with `Panel::icon`, and the resource of an extension with `Resource::icon`, by [Lucide](https://lucide.dev/icons) name. A list panel without one takes the icon of its content type. The admin has a [fixed set](https://github.com/oxleaf/cms/blob/main/admin/src/ui/contentIcons.ts); a name outside it shows the default icon ([#107](https://github.com/oxleaf/cms/pull/107)).
+
+### Permissions
+
+- Someone who may only translate can save part of a field group over the CLI or MCP. Before, Oxleaf refused the save when it left out the group's shared fields ([#107](https://github.com/oxleaf/cms/pull/107)).
 
 ## 0.1.0-beta.3
 
