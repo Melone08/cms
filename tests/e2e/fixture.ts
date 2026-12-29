@@ -683,3 +683,10 @@ export function skipUnlessOutcome(experiment: string, value: string, key?: strin
     `the outcome ${experiment}${key === undefined ? "" : `:${key}`} is ${recorded ?? "not recorded"}, not ${value}`,
   );
 }
+
+/** Shows the alt text of another site in an asset's form. */
+export async function showAltOf(scope: Page | Locator, site: RegExp): Promise<void> {
+  const page = "page" in scope ? scope.page() : scope;
+  await scope.getByRole("button", { name: /^Alt text of site/ }).click();
+  await page.getByRole("menuitemradio", { name: site }).click();
+}

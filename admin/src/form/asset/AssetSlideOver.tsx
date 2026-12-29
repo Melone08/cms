@@ -1,18 +1,24 @@
-// "Edit alt text": the alt texts and the credit of an asset in a slide-over, over the leaf that
-// shows it or over the library. Saving it dispatches UpdateAsset only; a leaf form is not touched.
+// An asset in a slide-over, over the leaf that shows it or over the library: all of it, or with
+// `altOnly` its alt text and credit. Saving it dispatches the asset's own actions only; a leaf form
+// is not touched.
 
+import { ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssetThumb } from "../../app/AssetThumb";
+import { hasCapability } from "../../app/access";
 import { useData } from "../../data/context";
+import { useSession } from "../../data/session";
 import { t } from "../../i18n";
 import { formatDimensions, formatFileSize } from "../../i18n/format";
 import { isShortcut, ownKey } from "../../lib/shortcuts";
 import { AlertDialog } from "../../ui/AlertDialog";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { Icon } from "../../ui/Icon";
 import { DialogActions } from "../../ui/DialogActions";
 import { useToasts } from "../../ui/Toast";
 import { AssetConflicts, AssetMetaForm } from "./AssetForm";
+import { cropPreviews, FocalPointEditor } from "./FocalPoint";
 import {
   createAssetForm,
   useAssetForm,
@@ -25,8 +31,12 @@ import {
  * The slide-over; it reads the asset when it opens and closes after a save. With a `queue` of assets
  * it also offers "Save and next", which goes on with the asset after this one.
  */
-export function AltSlideOver({
+export function AssetSlideOver({
   asset,
+  title,
+  site,
+  altOnly = false,
+  startAtAlt = altOnly,
   queue,
   onNext,
   onClose,
@@ -34,6 +44,13 @@ export function AltSlideOver({
 }: {
   /** The asset to edit; `null` while closed. */
   asset: string | null;
+  title: string;
+  /** Only the alt text and the credit, to go through many images quickly. */
+  altOnly?: boolean;
+  /** Focus starts in the alt text. */
+  startAtAlt?: boolean;
+  /** The site whose text it is about; the current site by default. */
+  site?: string | undefined;
   /** The assets to go through, in order. */
   queue?: readonly string[] | undefined;
   /** Shows the next asset of the queue. */
@@ -90,7 +107,7 @@ export function AltSlideOver({
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
-      title={t("asset.alt.title")}
+      title={title}
       closeButton
       variant="sheet"
       onKeyDown={(event) => {
@@ -106,6 +123,9 @@ export function AltSlideOver({
         <SlideOverForm
           key={doc.id}
           asset={doc}
+          site={site}
+          altOnly={altOnly}
+          startAtAlt={startAtAlt}
           formRef={formRef}
           position={
             queue === undefined || position < 0 || queue.length < 2
@@ -162,6 +182,9 @@ export function AltSlideOver({
 
 function SlideOverForm({
   asset,
+  site,
+  altOnly,
+  startAtAlt,
   formRef,
   position,
   onNext,
@@ -170,6 +193,9 @@ function SlideOverForm({
   onTrashedClose,
 }: {
   asset: AssetDoc;
+  site: string | undefined;
+  altOnly: boolean;
+  startAtAlt: boolean;
   /** The form and its "Save", for the keys and the way out of the slide-over. */
   formRef: React.RefObject<{ form: AssetForm; save: () => void } | null>;
   /** Where the asset is in the queue ("1 of 3"). */
@@ -218,39 +244,73 @@ function SlideOverForm({
       formRef.current = null;
     };
   }, [form, formRef, save]);
-  // The asset arrives after the slide-over opened: only now there is a text to focus, the first
-  // one that is missing.
+  // The asset arrives after the slide-over opened: only now there is a text to focus.
   const fields = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const texts = [
-      ...(fields.current?.querySelectorAll<HTMLTextAreaElement>("textarea:not(:read-only)") ?? []),
-    ];
-    (texts.find((text) => text.value === "") ?? texts[0])?.focus();
-  }, []);
+    if (!startAtAlt) return;
+    fields.current?.querySelector<HTMLTextAreaElement>("textarea:not(:read-only)")?.focus();
+  }, [startAtAlt]);
   const facts =
     asset.width === null || asset.height === null
       ? formatFileSize(asset.size)
       : `${formatDimensions(asset.width, asset.height)} px`;
+  const focal = useAssetFormState(form, (state) => state.values.focal_point);
+  const mayEdit = hasCapability(useSession(), "assets.edit");
+  // In a new tab: the leaf below may have unsaved changes.
+  const library = altOnly ? null : (
+    <a
+      href={`/admin/assets/${asset.id}`}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-accent hover:underline [&>svg]:size-3.5"
+    >
+      {t("asset.openInLibrary")}
+      <Icon icon={ExternalLink} name="external-link" />
+    </a>
+  );
   return (
     <div ref={fields} className="flex flex-1 flex-col gap-5">
-      <div className="flex items-center gap-3.5">
-        <AssetThumb
-          url={asset.thumbnail_url}
-          alt=""
-          kind={asset.kind}
-          className="h-[62px] w-22 shrink-0"
-        />
-        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-          <span className="truncate text-base font-medium text-text" title={asset.filename}>
-            {asset.filename}
+      {!altOnly && asset.kind === "image" && focal !== null ? (
+        <>
+          <FocalPointEditor
+            compact
+            // The thumbnail is the whole image, 480 px at most: enough for this width.
+            src={asset.thumbnail_url ?? asset.url}
+            previewSrc={asset.thumbnail_url ?? asset.url}
+            alt={asset.filename}
+            value={focal}
+            disabled={!mayEdit}
+            previews={cropPreviews(asset)}
+            onChange={(point) => {
+              form.set("focal_point", point);
+            }}
+          />
+          <div className="flex items-center justify-between gap-3 border-t border-border-default pt-4 text-sm text-muted">
+            <span>{`${facts} · ${formatFileSize(asset.size)}`}</span>
+            {library}
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-3.5">
+          <AssetThumb
+            url={asset.thumbnail_url}
+            alt=""
+            kind={asset.kind}
+            className="h-[62px] w-22 shrink-0"
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+            <span className="truncate text-base font-medium text-text" title={asset.filename}>
+              {asset.filename}
+            </span>
+            <span className="text-sm text-muted">{facts}</span>
           </span>
-          <span className="text-sm text-muted">{facts}</span>
-        </span>
-        {position === null ? null : (
-          <span className="shrink-0 self-start pt-3 text-sm text-muted">{position}</span>
-        )}
-      </div>
-      <AssetMetaForm form={form} altOnly onSubmit={save}>
+          {position === null ? null : (
+            <span className="shrink-0 self-start pt-3 text-sm text-muted">{position}</span>
+          )}
+          {library}
+        </div>
+      )}
+      <AssetMetaForm form={form} site={site} altOnly={altOnly} onSubmit={save}>
         <DialogActions>
           <Button onClick={onCancel}>{t("common.cancel")}</Button>
           <Button type="submit" variant={onNext === null ? "primary" : "secondary"} busy={saving}>

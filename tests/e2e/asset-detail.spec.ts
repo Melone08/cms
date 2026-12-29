@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, ids, loginAs, test } from "./fixture.ts";
+import { expect, ids, loginAs, showAltOf, test } from "./fixture.ts";
 
 const HERO = `/admin/assets/${ids["asset.heroMountains"]}`;
 const ADA_JPG = `/admin/assets/${ids["asset.teamAda"]}`;
@@ -31,9 +31,11 @@ test("AC-ADET-01 the detail shows the focal point, the alt text per site and the
   await expect(page.getByRole("textbox", { name: "English (Oxleaf Demo)" })).toHaveValue(
     "Snowy mountains at sunrise",
   );
+  await showAltOf(page, /^Nederlands/);
   await expect(page.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" })).toHaveValue(
     "Besneeuwde bergen bij zonsopgang",
   );
+  await showAltOf(page, /^Brand B/);
   await expect(page.getByRole("textbox", { name: "Brand B (Brand B)" })).toHaveValue(
     "Snowy mountains at sunrise",
   );
@@ -104,6 +106,7 @@ test("AC-ADET-05 a saved Dutch alt text takes the image out of the missing alt t
   await loginAs(page, "ada");
   await openDetail(page, ADA_JPG, "ada.jpg");
 
+  await showAltOf(page, /^Nederlands.*Missing$/);
   await page.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" }).fill("Portret van Ada");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -118,8 +121,10 @@ test("AC-ADET-06 a translator edits the alt text of her own site only", async ({
   await openDetail(page, ADA_JPG, "ada.jpg");
 
   await expect(page.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" })).toBeEditable();
+  await page.getByRole("button", { name: /^Alt-tekst van site/ }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText([/^English/, /^Nederlands/]);
+  await page.getByRole("menuitemradio", { name: /^English/ }).click();
   await expect(page.getByRole("textbox", { name: "English (Oxleaf Demo)" })).not.toBeEditable();
-  await expect(page.getByRole("textbox", { name: /Brand B/ })).toHaveCount(0);
 });
 
 test("AC-ADET-07 deleting a used asset is refused with the places that use it", async ({

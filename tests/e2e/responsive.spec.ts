@@ -1,5 +1,5 @@
 import type { Locator, Page } from "./fixture.ts";
-import { expect, expectNoSeriousA11yViolations, ids, loginAs, test } from "./fixture.ts";
+import { expect, expectNoSeriousA11yViolations, ids, loginAs, showAltOf, test } from "./fixture.ts";
 
 const NEWS = "/admin/sites/demo-en/panels/news";
 const HELLO = `/admin/sites/demo-en/leaves/${ids["leaf.helloOxleaf"] ?? ""}`;
@@ -543,6 +543,7 @@ test("AC-RESP-17 the library and an asset fit a phone, and an edit survives its 
   await expect(heading(page)).toHaveText("ada.jpg");
   await page.getByRole("tab", { name: "Details" }).click();
   const dutch = page.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" });
+  await showAltOf(page, /^Nederlands/);
   await dutch.fill("Portret van Ada");
   await page.getByRole("tab", { name: "Usage" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Used in 2" })).toBeVisible();
@@ -552,6 +553,7 @@ test("AC-RESP-17 the library and an asset fit a phone, and an edit survives its 
   await expect(page.getByText("Asset saved", { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole("tab", { name: "Details" }).click();
+  await showAltOf(page, /^Nederlands/);
   await expect(dutch).toHaveValue("Portret van Ada");
 });
 

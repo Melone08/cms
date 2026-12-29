@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { Ellipsis, Images, Plus, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { Ellipsis, Images, Pencil, Plus, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { hasCapability } from "../../app/access";
 import { AssetThumb } from "../../app/AssetThumb";
@@ -25,9 +25,9 @@ import { RowList } from "../references/RowList";
 import { assetSummaryOf, type AssetSummary } from "../refs";
 import type { FieldProps } from "../registry";
 
-/** Loads with the asset's form when alt text is first added, so an editor does not carry it. */
-const AltSlideOver = lazy(() =>
-  import("../asset/AltSlideOver").then((module) => ({ default: module.AltSlideOver })),
+/** Loads with the asset's form when an asset is first opened, so an editor does not carry it. */
+const AssetSlideOver = lazy(() =>
+  import("../asset/AssetSlideOver").then((module) => ({ default: module.AssetSlideOver })),
 );
 
 function idsOf(value: unknown): string[] {
@@ -49,15 +49,15 @@ function AssetText({
   summary,
   siteName,
   row = false,
-  onAddAlt,
+  onEdit,
 }: {
   id: string;
   summary: AssetSummary | null | undefined;
   siteName: string;
   /** A row of several assets, whose thumbnail is smaller. */
   row?: boolean;
-  /** "Add alt text", for a user who may. */
-  onAddAlt?: (() => void) | undefined;
+  /** Opens the asset, at its alt text from "Add alt text"; for a user who may edit it. */
+  onEdit?: ((atAlt: boolean) => void) | undefined;
 }) {
   const size = row
     ? "h-10 w-14 shrink-0 rounded-sm"
@@ -81,7 +81,8 @@ function AssetText({
       ? `${formatDimensions(summary.width, summary.height)} px`
       : null;
   return (
-    <>
+    // The button of the name covers the thumbnail and the text, so that all of it opens the asset.
+    <span className="group relative flex min-w-0 flex-1 items-center gap-3">
       <AssetThumb
         url={summary?.thumbnail_url}
         alt={alt === "" ? filename : alt}
@@ -89,9 +90,24 @@ function AssetText({
         className={size}
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-base font-medium text-text" title={filename}>
-          {filename}
-        </span>
+        {onEdit === undefined || summary === undefined ? (
+          <span className="truncate text-base font-medium text-text" title={filename}>
+            {filename}
+          </span>
+        ) : (
+          <button
+            type="button"
+            aria-label={t("asset.edit", { filename })}
+            aria-haspopup="dialog"
+            title={filename}
+            className="-my-0.5 flex min-h-6 max-w-full min-w-6 items-center self-start text-base font-medium text-text group-hover:underline after:absolute after:inset-0"
+            onClick={() => {
+              onEdit(false);
+            }}
+          >
+            <span className="truncate">{filename}</span>
+          </button>
+        )}
         <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-xs text-muted">
           {pixels === null ? null : <span className="shrink-0">{pixels}</span>}
           {summary?.kind !== "image" ? null : alt !== "" ? (
@@ -104,8 +120,14 @@ function AssetText({
                 <Icon icon={TriangleAlert} name="warning" />
                 {t("asset.noAlt", { site: siteName })}
               </span>
-              {onAddAlt === undefined ? null : (
-                <Button variant="link" className="text-xs!" onClick={onAddAlt}>
+              {row || onEdit === undefined ? null : (
+                <Button
+                  variant="link"
+                  className="relative text-xs!"
+                  onClick={() => {
+                    onEdit(true);
+                  }}
+                >
                   {t("asset.addAlt")}
                 </Button>
               )}
@@ -113,7 +135,7 @@ function AssetText({
           )}
         </span>
       </span>
-    </>
+    </span>
   );
 }
 
@@ -142,9 +164,10 @@ export function AssetField(props: FieldProps) {
   const ids = idsOf(value);
   const current = () => idsOf(form.getValue(props.name));
   const [picking, setPicking] = useState(false);
-  const [altFor, setAltFor] = useState<string | null>(null);
-  const [altUsed, setAltUsed] = useState(false);
-  if (altFor !== null && !altUsed) setAltUsed(true);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [atAlt, setAtAlt] = useState(false);
+  const [editUsed, setEditUsed] = useState(false);
+  if (editing !== null && !editUsed) setEditUsed(true);
   const wide = useMediaQuery(RAIL);
   const fileInput = useRef<HTMLInputElement>(null);
   const editable = !props.disabled;
@@ -233,12 +256,17 @@ export function AssetField(props: FieldProps) {
         />
       </>
     ) : null;
-  const addAlt = (id: string) =>
-    mayEditAsset
-      ? () => {
-          setAltFor(id);
+  const edit = (id: string) =>
+    mayEditAsset && editable
+      ? (toAlt: boolean) => {
+          setAtAlt(toAlt);
+          setEditing(id);
         }
       : undefined;
+  const editTitle = (id: string | null | undefined) =>
+    id !== null && id !== undefined && summaryOf(id)?.kind === "image"
+      ? t("asset.editImage")
+      : t("asset.editFile");
 
   const extras = (
     <>
@@ -263,12 +291,15 @@ export function AssetField(props: FieldProps) {
         }}
         finalFocus={() => document.getElementById(props.id)}
       />
-      {altUsed ? (
+      {editUsed ? (
         <Suspense fallback={null}>
-          <AltSlideOver
-            asset={altFor}
+          <AssetSlideOver
+            asset={editing}
+            title={editTitle(editing)}
+            startAtAlt={atAlt}
+            site={form.site}
             onClose={() => {
-              setAltFor(null);
+              setEditing(null);
             }}
             onSaved={(asset) => {
               form.addRefs({ assets: { [asset.id]: assetSummaryOf(asset, form.site) } });
@@ -297,7 +328,9 @@ export function AssetField(props: FieldProps) {
           onBlur={onBlur}
           onChange={setValue}
         >
-          {(id) => <AssetText id={id} summary={summaryOf(id)} siteName={siteName} row />}
+          {(id) => (
+            <AssetText id={id} summary={summaryOf(id)} siteName={siteName} row onEdit={edit(id)} />
+          )}
         </RowList>
         {extras}
       </div>
@@ -336,12 +369,7 @@ export function AssetField(props: FieldProps) {
             invalid === true ? "border-danger" : "border-border-raised",
           )}
         >
-          <AssetText
-            id={id}
-            summary={summaryOf(id)}
-            siteName={siteName}
-            onAddAlt={editable ? addAlt(id) : undefined}
-          />
+          <AssetText id={id} summary={summaryOf(id)} siteName={siteName} onEdit={edit(id)} />
           {!editable ? null : wide ? (
             <span className="flex shrink-0 items-center gap-1.5">
               <Button
@@ -370,6 +398,17 @@ export function AssetField(props: FieldProps) {
               triggerClassName="-mr-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-body data-popup-open:bg-surface-sunken"
               trigger={<Icon icon={Ellipsis} name="ellipsis" />}
               items={[
+                ...(!mayEditAsset || typeof summaryOf(id)?.filename !== "string"
+                  ? []
+                  : [
+                      {
+                        label: editTitle(id),
+                        icon: Pencil,
+                        onSelect: () => {
+                          edit(id)?.(false);
+                        },
+                      },
+                    ]),
                 { label: t("asset.replace"), icon: Images, onSelect: open },
                 {
                   label: t("blocks.remove"),

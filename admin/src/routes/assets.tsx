@@ -71,8 +71,8 @@ import { Table, Td, Th } from "../ui/Table";
 import { useToasts } from "../ui/Toast";
 
 /** Loads when an alt text is first edited here. */
-const AltSlideOver = lazy(() =>
-  import("../form/asset/AltSlideOver").then((module) => ({ default: module.AltSlideOver })),
+const AssetSlideOver = lazy(() =>
+  import("../form/asset/AssetSlideOver").then((module) => ({ default: module.AssetSlideOver })),
 );
 
 /** An asset as `asset_list` lists it. */
@@ -271,11 +271,13 @@ export default function View({ props }: ViewProps) {
   // The image whose alt text is edited, and the images without one to go on with.
   const [alt, setAlt] = useState<{ asset: string; queue?: readonly string[] } | null>(null);
   const [altUsed, setAltUsed] = useState(false);
+  // The filter "Missing alt text" says which site the texts are for, else it is the current one.
+  const altSite = (query["missing_alt"] ?? "") === "" ? site : (query["missing_alt"] ?? site);
   const editAlt = (row: AssetRow) => {
     setAltUsed(true);
     setAlt({ asset: row.id });
-    const missingOn = query["missing_alt"] ?? site;
-    if (missingOn === null || missingOn === "" || altOn(row, missingOn) !== "") return;
+    const missingOn = altSite;
+    if (missingOn === null || altOn(row, missingOn) !== "") return;
     if (!row.editable_meta_sites.includes(missingOn)) return;
     const input: ReadAssetListInput.Root = {
       missing_alt: missingOn,
@@ -1057,8 +1059,11 @@ export default function View({ props }: ViewProps) {
       ) : null}
       {altUsed ? (
         <Suspense fallback={null}>
-          <AltSlideOver
+          <AssetSlideOver
             asset={alt?.asset ?? null}
+            title={t("asset.alt.title")}
+            altOnly
+            site={altSite ?? undefined}
             queue={alt?.queue}
             onNext={(asset) => {
               setAlt((current) => (current === null ? null : { ...current, asset }));

@@ -163,7 +163,7 @@ const updates = (data: ReturnType<typeof createDataStub>) =>
   data.calls.filter((call) => call.name === "asset_update").map((call) => call.input);
 
 const englishAlt = () =>
-  screen.getByRole<HTMLInputElement>("textbox", { name: "English (Oxleaf Demo)" });
+  screen.getByRole<HTMLInputElement>("textbox", { name: "Alt text: English (Oxleaf Demo)" });
 
 const conflictDialog = () =>
   screen.findByRole("alertdialog", { name: "This item changed while you were editing" });
@@ -246,7 +246,8 @@ test("AC-ASTATE-23 Merge changes on an asset takes their alt text, keeps my cred
     "Photo: Ada",
   );
   expect(
-    screen.getByRole<HTMLInputElement>("textbox", { name: "English (Oxleaf Demo)" }).value,
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Alt text: English (Oxleaf Demo)" })
+      .value,
   ).toBe("Office");
   expect(await screen.findByText("Merged. Review and save.")).toBeDefined();
   expect(updates(data)).toHaveLength(1);
@@ -282,7 +283,10 @@ test("AC-ASTATE-24 Overwrite with mine on an asset saves once more on their vers
     TESS,
   );
   const user = userEvent.setup();
-  await user.type(screen.getByRole("textbox", { name: "Nederlands (Oxleaf Demo)" }), "Ons kantoor");
+  await user.type(
+    screen.getByRole("textbox", { name: "Alt text: Nederlands (Oxleaf Demo)" }),
+    "Ons kantoor",
+  );
   await user.click(screen.getByRole("button", { name: "Save" }));
   const dialog = await conflictDialog();
   expect(
@@ -303,11 +307,21 @@ test("AC-ASTATE-24 Overwrite with mine on an asset saves once more on their vers
   });
   expect(await screen.findByText("Asset saved")).toBeDefined();
   expect(
-    screen.getByRole<HTMLInputElement>("textbox", { name: "English (Oxleaf Demo)" }).value,
-  ).toBe("Office");
-  expect(
-    screen.getByRole<HTMLInputElement>("textbox", { name: "Nederlands (Oxleaf Demo)" }).value,
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Alt text: Nederlands (Oxleaf Demo)" })
+      .value,
   ).toBe("Ons kantoor");
+  // The text she may only read is one choice away, and the focus goes with it.
+  await user.click(
+    screen.getByRole("button", { name: "Alt text of site: Nederlands (Oxleaf Demo)" }),
+  );
+  await user.click(await screen.findByRole("menuitemradio", { name: /^English/ }));
+  const englishText = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+    name: "Alt text: English (Oxleaf Demo)",
+  });
+  expect([englishText.value, englishText.readOnly]).toEqual(["Office", true]);
+  await waitFor(() => {
+    expect(document.activeElement).toBe(englishText);
+  });
 
   await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -332,7 +346,8 @@ test("AC-ASTATE-25 Discard mine on an asset loads their version and leaves a cle
   });
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Credit" }).value).toBe("");
   expect(
-    screen.getByRole<HTMLInputElement>("textbox", { name: "English (Oxleaf Demo)" }).value,
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Alt text: English (Oxleaf Demo)" })
+      .value,
   ).toBe("Office");
 
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -360,7 +375,8 @@ test("AC-ASTATE-26 Cancel on an asset keeps my edit and base version, and the ne
     "Photo: Ada",
   );
   expect(
-    screen.getByRole<HTMLInputElement>("textbox", { name: "English (Oxleaf Demo)" }).value,
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Alt text: English (Oxleaf Demo)" })
+      .value,
   ).toBe("");
 
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -537,9 +553,9 @@ test("AC-ASTATE-33 in the alt text slide-over the trashed dialog offers Close, w
   await user.clear(title);
   await user.type(title, "Hello again");
   await user.click(screen.getByRole("button", { name: "Add alt text" }));
-  const slideOver = await screen.findByRole("dialog", { name: "Edit alt text" });
+  const slideOver = await screen.findByRole("dialog", { name: "Edit image" });
   await user.type(
-    await within(slideOver).findByRole("textbox", { name: "English (Oxleaf Demo)" }),
+    await within(slideOver).findByRole("textbox", { name: "Alt text: English (Oxleaf Demo)" }),
     "Mountains",
   );
   await user.click(within(slideOver).getByRole("button", { name: "Save" }));
@@ -557,7 +573,7 @@ test("AC-ASTATE-33 in the alt text slide-over the trashed dialog offers Close, w
   await user.click(within(trashed).getByRole("button", { name: "Close" }));
 
   await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "Edit alt text" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Edit image" })).toBeNull();
   });
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(steps.slice(before)).toEqual([]);

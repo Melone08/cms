@@ -1,7 +1,8 @@
 import { clsx } from "clsx";
-import { Folder, Globe } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode, type SubmitEvent } from "react";
+import { ChevronDown, Folder, Globe } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { hasCapability } from "../../app/access";
+import { useCurrentSite } from "../../app/currentSite";
 import { folderOptions } from "../../app/AssetDialogs";
 import { folderLabel } from "../../app/folderLabel";
 import { foldersOf, type FolderRow } from "../../app/FolderTree";
@@ -13,6 +14,7 @@ import { ConflictDialogs } from "../../state/ConflictDialogs";
 import { Combobox } from "../../ui/Combobox";
 import { FieldError } from "../../ui/FieldError";
 import { Icon } from "../../ui/Icon";
+import { RadioMenu } from "../../ui/Menu";
 import { INPUT, TEXTAREA } from "../fields/styles";
 import { messageArgs } from "../messages";
 import {
@@ -84,12 +86,71 @@ export function assetFieldLabel(key: string, schema: SchemaDescription | null): 
   }
 }
 
+/** Which site's alt text the form shows, with the sites that have none marked. */
+function AltSiteMenu({
+  schema,
+  sites,
+  shown,
+  missing,
+  onChoose,
+  controlId,
+}: {
+  schema: SchemaDescription | null;
+  sites: readonly { site: string; label: string }[];
+  shown: { site: string; label: string };
+  missing: (site: string) => boolean;
+  onChoose: (site: string) => void;
+  controlId: string;
+}) {
+  const chosen = useRef(false);
+  const groups = (schema?.site_groups ?? [])
+    .map((group) => ({
+      label: group.name,
+      items: group.sites
+        .filter((site) => sites.some((entry) => entry.site === site.handle))
+        .map((site) => ({
+          value: site.handle,
+          label: `${site.name} · ${site.locale}`,
+          note: missing(site.handle) ? t("asset.alt.none") : undefined,
+        })),
+    }))
+    .filter((group) => group.items.length > 0);
+  return (
+    <RadioMenu
+      label={t("asset.alt.site", { site: shown.label })}
+      sheetTitle={t("asset.altText")}
+      groups={groups}
+      value={shown.site}
+      onValueChange={(site) => {
+        chosen.current = true;
+        onChoose(site);
+      }}
+      // A chosen site is there to be written: the focus goes on to its text.
+      restoreFocus={() => {
+        if (!chosen.current) return true;
+        chosen.current = false;
+        document.getElementById(controlId)?.focus();
+        return false;
+      }}
+      triggerClassName="-my-1 -mr-1.5 inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm text-body hover:bg-surface-sunken data-popup-open:bg-surface-sunken max-md:-my-2.5 max-md:h-11 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted"
+      trigger={
+        <>
+          <span className="truncate">{shown.label}</span>
+          <Icon icon={ChevronDown} name="chevron-down" />
+        </>
+      }
+    />
+  );
+}
+
 /** An input nobody may write to here is a plain grey box. */
 const READ_ONLY = "read-only:border-transparent read-only:bg-surface-sunken";
 
 /**
- * The fields of an asset: "Filename" (the extension shown, not editable), "Folder", "Alt text" with
- * one input per site the user may view (read only where the user may not write it) and "Credit".
+ * The fields of an asset: "Filename" (the extension shown, not editable), "Folder", "Alt text" and
+ * "Credit". Like a leaf, the form shows the text of one site: `site`, else the current one, or the
+ * first the user may write when that one is read only. A menu beside the label shows another site;
+ * "Save" saves the texts of all of them.
  * `altOnly` is the slide-over "Edit alt text", which leaves out the first two and has more room for
  * the texts. The caller saves with a submit button for `id`, and renders `AssetConflicts`. The focal
  * point is edited beside it on the asset detail.
@@ -97,12 +158,15 @@ const READ_ONLY = "read-only:border-transparent read-only:bg-surface-sunken";
 export function AssetMetaForm({
   form,
   id: givenId,
+  site: givenSite,
   altOnly = false,
   onSubmit,
   children,
 }: {
   form: AssetForm;
   id?: string;
+  /** The site whose alt text shows first. */
+  site?: string | undefined;
   altOnly?: boolean;
   /** Saves; the form's own save by default. */
   onSubmit?: () => void;
@@ -131,6 +195,25 @@ export function AssetMetaForm({
     label: folderLabel(values.folder),
   };
   const sites = siteLabels(schema, Object.keys(values.alt));
+  const current = useCurrentSite()?.site.handle;
+  const [site, setSite] = useState(() => {
+    const first = givenSite ?? current;
+    const may = asset.editable_meta_sites;
+    return first !== undefined && may.includes(first) ? first : (may[0] ?? first);
+  });
+  const shown = sites.find((entry) => entry.site === site) ?? sites[0];
+  // A refused text of a site that is not shown brings that site up; one that stays does not.
+  const [seen, setSeen] = useState(problems);
+  if (seen !== problems) {
+    setSeen(problems);
+    const refused = sites.filter((entry) => {
+      const path = `meta.${entry.site}.alt`;
+      return problems[path] !== undefined && seen[path] === undefined;
+    });
+    if (refused[0] !== undefined && !refused.some((entry) => entry.site === shown?.site)) {
+      setSite(refused[0].site);
+    }
+  }
 
   /** A labelled control with what stands below it: a remark and the server's problem. */
   const field = (
@@ -143,6 +226,8 @@ export function AssetMetaForm({
       "aria-describedby": string | undefined;
     }) => ReactNode,
     help?: string,
+    /** Stands at the end of the label's line. */
+    aside?: ReactNode,
   ) => {
     const problem = problemText(path);
     const controlId = `${id}-${name}`;
@@ -152,12 +237,15 @@ export function AssetMetaForm({
     ].filter((part) => part !== null);
     return (
       <div key={name} className="flex flex-col gap-[7px]">
-        <label
-          htmlFor={controlId}
-          className="flex items-center gap-1 text-base font-medium text-text [&>svg]:size-3.5 [&>svg]:text-muted"
-        >
-          {label}
-        </label>
+        <div className="flex items-center justify-between gap-3">
+          <label
+            htmlFor={controlId}
+            className="flex items-center gap-1 text-base font-medium text-text [&>svg]:size-3.5 [&>svg]:text-muted"
+          >
+            {label}
+          </label>
+          {aside}
+        </div>
         {control({
           id: controlId,
           "aria-invalid": problem === null ? undefined : true,
@@ -173,32 +261,24 @@ export function AssetMetaForm({
     );
   };
 
-  const altTexts = sites.map(({ site, label }) => {
-    const editable = mayEdit && asset.editable_meta_sites.includes(site);
-    const value = values.alt[site] ?? "";
-    const image = asset.kind === "image";
+  const image = asset.kind === "image";
+  const editable = (handle: string) => mayEdit && asset.editable_meta_sites.includes(handle);
+  const altText = (() => {
+    if (shown === undefined) return null;
+    const value = values.alt[shown.site] ?? "";
     return field(
-      `alt-${site}`,
-      label,
-      `meta.${site}.alt`,
+      // One control for every site: choosing another one keeps the focus target.
+      "alt",
+      t("asset.altText"),
+      `meta.${shown.site}.alt`,
       (wiring) => {
         const shared = {
           ...wiring,
+          "aria-label": t("asset.altFor", { site: shown.label }),
           value,
-          readOnly: !editable,
-          placeholder: image && editable ? t("asset.alt.placeholder") : undefined,
+          readOnly: !editable(shown.site),
+          placeholder: image && editable(shown.site) ? t("asset.alt.placeholder") : undefined,
         };
-        if (!altOnly) {
-          return (
-            <input
-              {...shared}
-              onChange={(event) => {
-                form.setAlt(site, event.target.value);
-              }}
-              className={clsx(INPUT, READ_ONLY)}
-            />
-          );
-        }
         // An alt text is one line, however much room it has: Enter and a pasted line break do not
         // break it.
         return (
@@ -208,20 +288,30 @@ export function AssetMetaForm({
               if (event.key === "Enter") event.preventDefault();
             }}
             onChange={(event) => {
-              form.setAlt(site, event.target.value.replaceAll(/\s*[\r\n]+\s*/g, " "));
+              form.setAlt(shown.site, event.target.value.replaceAll(/\s*[\r\n]+\s*/g, " "));
             }}
             className={clsx(TEXTAREA, "min-h-22", READ_ONLY)}
           />
         );
       },
       image && value === "" ? t("asset.altMissing") : undefined,
+      sites.length < 2 ? undefined : (
+        <AltSiteMenu
+          schema={schema}
+          sites={sites}
+          shown={shown}
+          missing={(handle) => image && (values.alt[handle] ?? "") === ""}
+          onChoose={setSite}
+          controlId={`${id}-alt`}
+        />
+      ),
     );
-  });
+  })();
 
   return (
     <form
       id={id}
-      className={clsx("flex flex-col", altOnly ? "flex-1 gap-5" : "gap-4")}
+      className={clsx("flex flex-col", children === undefined ? "gap-4" : "flex-1 gap-5")}
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
         if (!mayEdit) return;
@@ -231,7 +321,7 @@ export function AssetMetaForm({
       noValidate
     >
       {altOnly ? (
-        altTexts
+        altText
       ) : (
         <>
           {field("filename", t("assets.col.filename"), "filename", (wiring) => (
@@ -272,12 +362,7 @@ export function AssetMetaForm({
               />
             ))
           )}
-          <fieldset className="flex flex-col gap-4 border-t border-border-default pt-4">
-            <legend className="float-left w-full text-md font-semibold text-text">
-              {t("asset.altText")}
-            </legend>
-            {altTexts}
-          </fieldset>
+          {altText}
         </>
       )}
 

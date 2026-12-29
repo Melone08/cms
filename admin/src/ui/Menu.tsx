@@ -225,7 +225,8 @@ export function Menu({
 
 export interface RadioMenuGroup {
   label: string;
-  items: readonly { value: string; label: string }[];
+  /** `note` stands at the end of an item, muted. */
+  items: readonly { value: string; label: string; note?: string | undefined }[];
 }
 
 /**
@@ -260,7 +261,7 @@ export function RadioMenu({
       <Base.Portal>
         <Base.Positioner sideOffset={4} align="start" className={SHEET_POSITION}>
           <Base.Popup
-            className={clsx(POPUP, SHEET)}
+            className={clsx(POPUP, SHEET, "md:max-h-(--available-height) md:overflow-y-auto")}
             {...(restoreFocus === undefined ? {} : { finalFocus: () => restoreFocus() })}
           >
             {sheetTitle === undefined ? null : <SheetTitle>{sheetTitle}</SheetTitle>}
@@ -290,6 +291,9 @@ export function RadioMenu({
                         </span>
                         {item.label}
                       </span>
+                      {item.note === undefined ? null : (
+                        <span className="text-sm text-muted">{item.note}</span>
+                      )}
                     </Base.RadioItem>
                   ))}
                 </Base.RadioGroup>

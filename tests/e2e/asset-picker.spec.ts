@@ -135,7 +135,7 @@ test("AC-APICK-04 Add alt text saves the asset in a slide-over and keeps the lea
   await expect(hero).toContainText("No alt text for English");
 
   await hero.getByRole("button", { name: "Add alt text" }).click();
-  const slideOver = page.getByRole("dialog", { name: "Edit alt text" });
+  const slideOver = page.getByRole("dialog", { name: "Edit image" });
   await slideOver.getByRole("textbox", { name: "English (Oxleaf Demo)" }).fill("Our office");
   await slideOver.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -143,6 +143,28 @@ test("AC-APICK-04 Add alt text saves the asset in a slide-over and keeps the lea
   await expect(hero).toContainText("Our office");
   await expect(hero).not.toContainText("No alt text for English");
   await expect(page.getByRole("status").filter({ hasText: "Unsaved changes" })).toBeVisible();
+});
+
+test("AC-APICK-09 the image opens in a slide-over with its focal point, and leaves the form as it was", async ({
+  page,
+}) => {
+  await loginAs(page, "ada");
+  const dialog = await openHeroPicker(page);
+  await dialog.getByRole("option", { name: "office.png" }).click();
+  await dialog.getByRole("button", { name: "Choose", exact: true }).click();
+  const hero = field(page, "Hero image");
+
+  await hero.getByRole("button", { name: "Edit office.png" }).click();
+  const slideOver = page.getByRole("dialog", { name: "Edit image" });
+  const marker = slideOver.getByRole("button", { name: "Move focal point" });
+  await marker.press("Shift+ArrowRight");
+  await slideOver.getByRole("textbox", { name: "Filename" }).fill("workplace");
+  await slideOver.getByRole("button", { name: "Save", exact: true }).click();
+
+  await expect(slideOver).toBeHidden();
+  await expect(hero).toContainText("workplace.png");
+  await hero.getByRole("button", { name: "Edit workplace.png" }).click();
+  await expect(marker).toHaveAttribute("style", /left: 60%; top: 50%/);
 });
 
 test("AC-APICK-05 a gallery takes several images in one picker session, in that order", async ({

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import type { Locator, Page, Request } from "./fixture.ts";
-import { clearFaults, expect, ids, loginAs, setFault, test } from "./fixture.ts";
+import { clearFaults, expect, ids, loginAs, setFault, showAltOf, test } from "./fixture.ts";
 
 const FIXTURE_ASSETS = new URL("../../crates/oxleaf/tests/fixtures/ux/assets/", import.meta.url);
 
@@ -499,6 +499,7 @@ test("AC-ASSET-21 Save and next goes through the images without alt text", async
   for (const text of ["Portret van Ada", "Ada aan het werk"]) {
     await page.getByRole("button", { name: "Actions for ada.jpg" }).click();
     await page.getByRole("menuitem", { name: "Edit alt text" }).click();
+    await showAltOf(slideOver, /^Nederlands/);
     await expect(dutch).toHaveValue(text);
     await dutch.fill("Ada aan het werk");
     await slideOver

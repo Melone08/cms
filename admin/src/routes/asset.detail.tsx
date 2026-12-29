@@ -13,7 +13,7 @@ import { AdminError } from "../data/errors";
 import { siteOf, useSchema } from "../data/schema";
 import { useSession } from "../data/session";
 import { AssetConflicts, AssetMetaForm, libraryUrl } from "../form/asset/AssetForm";
-import { FocalPointEditor, type CropPreview } from "../form/asset/FocalPoint";
+import { cropPreviews, FocalPointEditor } from "../form/asset/FocalPoint";
 import {
   createAssetForm,
   useAssetForm,
@@ -207,21 +207,7 @@ function Detail({
     };
   }, [save, mayEdit]);
 
-  const previews: CropPreview[] = useMemo(
-    () =>
-      (asset.transforms ?? []).flatMap((transform) =>
-        transform.declared.width === null || transform.declared.height === null
-          ? []
-          : [
-              {
-                handle: transform.transform,
-                width: transform.declared.width,
-                height: transform.declared.height,
-              },
-            ],
-      ),
-    [asset.transforms],
-  );
+  const previews = useMemo(() => cropPreviews(asset), [asset]);
 
   const [showUsage, setShowUsage] = useState(false);
   const restore = useRestoreAssets();
